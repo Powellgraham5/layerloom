@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Clinic dashboard</title>
+<style>
+*{box-sizing:border-box;margin:0}body{font:14px/1.5 Inter,sans-serif;color:oklch(0.27 0.03 260);background:#f6f7fb}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+aside{background:#fff;border-right:1px solid #e4e7ef;padding:24px 16px;display:flex;flex-direction:column}
+.logo{font-size:20px;font-weight:700;padding:0 12px 24px;background:linear-gradient(90deg,#3457d5,#8a3ffc);-webkit-background-clip:text;background-clip:text;color:transparent}
+aside a{display:block;padding:10px 12px;border-radius:8px;color:#5b6478;text-decoration:none;font-weight:500;margin-bottom:4px}aside a.on{background:#eaeefc;color:#3457d5}
+aside .foot{margin-top:auto;font-size:12px;color:#8a92a6;padding:0 12px}
+main{padding:32px;max-width:1240px}
+.top{display:flex;align-items:center;gap:16px;margin-bottom:24px}.top h1{font-size:26px;line-height:1.2;flex:1}
+input{width:260px;height:40px;border:1px solid #d5daE6;border-radius:8px;padding:0 12px;font:inherit;background:#fff}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border:0;border-radius:8px;background:#3457d5;color:#fff;font:600 14px Inter,sans-serif}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.stat{background:#fff;border:1px solid #e4e7ef;border-radius:12px;padding:20px}
+.stat small{color:#8a92a6;font-size:13px}.stat b{display:block;font-size:28px;line-height:1.3;margin-top:6px}.up{color:#14804a;font-size:12px;font-weight:600}
+.cols{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}.panel{background:#fff;border:1px solid #e4e7ef;border-radius:12px;padding:20px}.panel h2{font-size:16px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#8a92a6;font-weight:600;padding:8px 0}td{padding:12px 0;border-top:1px solid #eef0f5}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#e3f6ec;color:#14804a}.badge.w{background:#fff1da;color:#9a5b00}
+.faces{display:flex}.faces i{width:36px;height:36px;border-radius:50%;border:2px solid #fff;margin-left:-10px;background:#9db4ff}.faces i:first-child{margin-left:0;background:#ffb59d}.faces i:last-child{background:#a6e3c3}
+.bar{height:8px;border-radius:4px;background:#eef0f5;margin:8px 0 18px;overflow:hidden}.bar span{display:block;height:100%;background:#3457d5;border-radius:4px}
+.rowl{display:flex;justify-content:space-between}ul.notes{padding-left:20px;margin-top:20px}
+.spin{width:14px;height:14px;background:#8a3ffc;transform:rotate(45deg);margin:20px 4px}
+</style></head><body><div class="app">
+<aside><div class="logo">Medora</div><a class="on">Overview</a><a>Patients</a><a>Schedule</a><a>Billing</a><div class="foot">Version 2.4</div></aside>
+<main><div class="top"><h1>Overview</h1><input placeholder="Search patients"><button class="btn"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2"/></svg>New booking</button></div>
+<div class="stats"><div class="stat"><small>Appointments</small><b>128</b><span class="up">12% more than last week</span></div><div class="stat"><small>New patients</small><b>24</b><span class="up">4% more</span></div><div class="stat"><small>Average wait</small><b>14 min</b><span class="up">2 min less</span></div><div class="stat"><small>Revenue</small><b>₦3.2m</b><span class="up">8% more</span></div></div>
+<div class="cols"><div class="panel"><h2>Today</h2><table><thead><tr><th>Patient</th><th>Doctor</th><th>Time</th><th>Status</th></tr></thead><tbody>
+<tr><td>Tunde Bello</td><td>Dr. Eze</td><td>09:30</td><td><span class="badge">Confirmed</span></td></tr><tr><td>Ngozi Ade</td><td>Dr. Musa</td><td>10:15</td><td><span class="badge w">Waiting</span></td></tr><tr><td>Femi Cole</td><td>Dr. Eze</td><td>11:00</td><td><span class="badge">Confirmed</span></td></tr></tbody></table></div>
+<div class="panel"><h2>Rooms in use</h2><div class="rowl"><span>Consulting</span><b>80%</b></div><div class="bar"><span style="width:80%"></span></div><div class="rowl"><span>Lab</span><b>45%</b></div><div class="bar"><span style="width:45%"></span></div><div class="faces"><i></i><i></i><i></i></div><ul class="notes"><li>Room 3 is closed for cleaning until the afternoon session starts</li><li>Lab results at 2 PM</li></ul><div class="spin"></div></div></div>
+</main></div></body></html>

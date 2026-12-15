@@ -1,0 +1,13 @@
+{
+  "name": "Layerloom",
+  "id": "0000000000000000000",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "documentAccess": "dynamic-page",
+  "editorType": ["figma"],
+  "networkAccess": {
+    "allowedDomains": ["*"],
+    "reasoning": "Designs can link to images, web fonts and code libraries on any website, and the plugin loads them so they appear in the result. The plugin itself never uploads your designs or files."
+  }
+}

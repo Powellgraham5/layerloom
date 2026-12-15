@@ -1,0 +1,1689 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --bg: var(--figma-color-bg, #fff); --bg2: var(--figma-color-bg-secondary, #f5f5f5); --text: var(--figma-color-text, #1e1e1e); --muted: var(--figma-color-text-secondary, #666); --line: var(--figma-color-border, #e2e2e2); --accent: var(--figma-color-bg-brand, #0d99ff); --on-accent: var(--figma-color-text-onbrand, #fff); --danger: var(--figma-color-text-danger, #c4290a); --picked: var(--figma-color-bg-selected, #e5f4ff); }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; grid-template-columns: 288px 1fr; background: var(--bg); color: var(--text); font: 12px/1.45 Inter, system-ui, sans-serif; overflow: hidden; }
+  [hidden] { display: none !important; }
+
+  /* left: files and settings */
+  .side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .part { padding: 12px 16px; }
+  .part + .part { border-top: 1px solid var(--line); }
+  .title { display: flex; align-items: center; justify-content: space-between; min-height: 26px; font-weight: 600; }
+  .list { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 12px; }
+  .files { list-style: none; margin: 6px -8px 0; padding: 0; flex: 1; min-height: 0; overflow: auto; }
+  .files li { display: flex; align-items: center; border-radius: 6px; }
+  .files li:hover { background: var(--bg2); }
+  .files li.on { background: var(--picked); }
+  .files .open { flex: 1; min-width: 0; display: flex; gap: 8px; padding: 7px 8px; text-align: left; background: none; }
+  .files .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { color: var(--muted); white-space: nowrap; }
+  .bad { color: var(--danger); }
+  .note { color: var(--muted); }
+  .none { color: var(--muted); margin: 6px 0 0; flex: 1; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .row button { flex: 1; border: 1px solid var(--line); }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { padding: 0 0 8px; font-weight: 600; }
+  .sizes { display: flex; gap: 8px; }
+  .seg { flex: 1; display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg label { flex: 1; padding: 5px 0; text-align: center; cursor: pointer; }
+  .seg label + label { border-left: 1px solid var(--line); }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(:checked) { background: var(--bg2); font-weight: 600; }
+  .seg label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  input[type=number] { width: 60px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+  #all { margin: 6px -8px -4px; color: var(--muted); }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+  .check input { margin: 2px 0 0; accent-color: var(--accent); }
+  small { display: block; color: var(--muted); font-size: 11px; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 5px 8px; cursor: pointer; }
+  button:hover { background: var(--bg2); }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .x { padding: 4px 8px; color: var(--muted); }
+  .x:hover { color: var(--text); background: none; }
+  .primary, .primary:hover { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  #go { width: 100%; padding: 9px; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { max-height: 110px; overflow: auto; }
+  #status:empty { display: none; }
+  #status p { margin: 0 0 6px; overflow-wrap: anywhere; }
+
+  /* right: preview */
+  .view { position: relative; min-width: 0; min-height: 0; background: var(--bg2); display: flex; flex-direction: column; }
+  .pane { flex: 1; min-height: 0; position: relative; margin: 20px 20px 0; }
+  .screen { position: absolute; overflow: hidden; background: #fff; border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,.16); }
+  .screen iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; }
+  .info { height: 40px; gap: 8px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; }
+  .msg p { margin: 0; max-width: 300px; }
+  .msg .big { font-size: 15px; font-weight: 600; }
+  .msg .row { margin-top: 0; }
+  .msg .row button { padding: 8px 14px; white-space: nowrap; }
+  #start { inset: 20px; border: 1px dashed var(--line); border-radius: 8px; }
+  #need { background: var(--bg2); }
+  #paste { align-items: stretch; background: var(--bg2); padding: 20px; gap: 10px; text-align: left; }
+  #paste label { font-weight: 600; }
+  textarea { flex: 1; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 8px; resize: none; background: var(--bg); color: inherit; font: 11px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; }
+  #paste .row { justify-content: flex-end; margin: 0; }
+  #paste .row button { flex: none; padding: 7px 14px; }
+  #drop { position: fixed; inset: 8px; z-index: 5; display: none; align-items: center; justify-content: center; border: 2px solid var(--accent); border-radius: 8px; background: var(--bg); font-size: 15px; font-weight: 600; opacity: .94; pointer-events: none; }
+  .dragging #drop { display: flex; }
+  #stage, #probe { position: fixed; left: -20000px; top: 0; border: 0; }
+</style>
+</head>
+<body>
+  <section class="side">
+    <div class="part list">
+      <div class="title"><span id="count">Designs</span><button id="clear" type="button" hidden>Remove all</button></div>
+      <p class="none" id="none">Nothing added yet.</p>
+      <ul class="files" id="files" hidden></ul>
+      <div class="row"><button class="pick" type="button">Add files</button><button class="topaste" type="button">Paste code</button></div>
+      <input id="file" type="file" accept=".html,.htm,.svg" multiple hidden>
+    </div>
+    <div class="part">
+      <fieldset>
+        <legend id="widthLabel">Screen width</legend>
+        <div class="sizes">
+          <div class="seg">
+            <label><input type="radio" name="w" value="390" checked>Mobile</label>
+            <label><input type="radio" name="w" value="768">Tablet</label>
+            <label><input type="radio" name="w" value="1440">Desktop</label>
+          </div>
+          <input id="width" type="number" min="200" max="4000" value="390" aria-label="Width in pixels">
+        </div>
+        <button id="all" type="button" hidden>Use this width for every design</button>
+      </fieldset>
+      <label class="check"><input id="scripts" type="checkbox"><span>Run the design's JavaScript<small>For React designs and others you trust.</small></span></label>
+      <label class="check"><input id="motion" type="checkbox" checked><span>Bring in animations<small>As keyframes in Figma Motion.</small></span></label>
+      <label class="check"><input id="styles" type="checkbox" checked><span>Create styles<small>For colours and text used more than once.</small></span></label>
+    </div>
+    <div class="part">
+      <div id="status" role="status"></div>
+      <button id="go" class="primary" type="button" disabled>Convert to layers</button>
+    </div>
+  </section>
+
+  <section class="view" aria-label="Preview">
+    <div class="pane" id="pane"><div class="screen" id="screen" hidden></div></div>
+    <div class="info"><span id="info"></span><button id="replay" type="button" hidden>Replay animation</button></div>
+    <div class="msg" id="start">
+      <p class="big">Drop HTML or SVG files here</p>
+      <p class="note">You'll see a preview before anything is added to your Figma file. You can add several screens at once.</p>
+      <div class="row"><button class="pick primary" type="button">Choose files</button><button class="topaste" type="button">Paste code</button></div>
+    </div>
+    <div class="msg" id="need" hidden>
+      <p class="big" id="needTitle"></p><p class="note" id="needText"></p>
+      <button id="enable" class="primary" type="button" style="padding:8px 14px">Turn on JavaScript</button>
+    </div>
+    <div class="msg" id="paste" hidden>
+      <label for="code">HTML or SVG code</label>
+      <textarea id="code" spellcheck="false"></textarea>
+      <div class="row"><button id="cancel" type="button">Cancel</button><button id="addcode" class="primary" type="button" disabled>Add design</button></div>
+    </div>
+  </section>
+  <div id="drop">Drop to add</div>
+  <div id="probe" aria-hidden="true"></div>
+<script>/*
+ * motion.js - reads CSS and Web Animations from a rendered design.
+ *
+ * Like extract.js, it doesn't interpret the CSS. It moves each animation to its
+ * key moments, asks the browser where the element is, and stores the difference
+ * from the element's resting state. Those become keyframes in Figma Motion.
+ *
+ * Result on each animated element: el.__motion = { time: {x, y, s, r, o, w, h, bg, fg} tracks }
+ */
+var Motion = (function () {
+  'use strict';
+
+  var EPS = 0.001, MAX_LENGTH = 20, MAX_REPEATS = 60;
+  var EASE = { linear: null, ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] };
+  var USED = /^(transform|translate|scale|rotate|opacity|width|height|left|top|right|bottom|backgroundColor|color|offset|computedOffset|easing|composite|margin|marginTop|marginLeft|visibility|transformOrigin)$/;
+  var num = function (v) { var n = parseFloat(v); return isFinite(n) ? n : 0; };
+  var r3 = function (v) { return Math.round(v * 1000) / 1000; };
+
+  /** 'cubic-bezier(...)' or a keyword to control points. null = linear, false = needs sampling. */
+  function bezier(str) {
+    if (str in EASE) return EASE[str];
+    var m = /^cubic-bezier\(([^)]+)\)$/.exec(str || '');
+    return m ? m[1].split(',').map(Number) : false;
+  }
+  // Keyframes are collected per kind of change, so two animations on one element
+  // (say, a slide and a blink) don't disturb each other's easing.
+  var KINDS = {
+    move: /^(transform|translate|scale|rotate|left|top|right|bottom|margin|marginTop|marginLeft|transformOrigin)$/, o: /^(opacity|visibility)$/,
+    w: /^width$/, h: /^height$/, bg: /^backgroundColor$/, fg: /^color$/
+  };
+  function flip(b) { return b && [1 - b[2], 1 - b[3], 1 - b[0], 1 - b[1]]; }
+
+  /**
+   * Read every animation, then put the page in its resting state.
+   * Returns { duration, loop, count }.
+   */
+  function capture(win, keep, parseColor, warn) {
+    var doc = win.document, groups = new Map(), list = [], skipped = {};
+    try { list = doc.getAnimations(); } catch (e) { /* older engine */ }
+    list.forEach(function (a) {
+      var t = a.effect && a.effect.target, info;
+      if (!t) return;
+      if (t.closest('svg') && t.tagName.toLowerCase() !== 'svg') { if (keep) warn('Animations inside icons or drawings are not converted yet'); rest([a]); return; }
+      var c = a.effect.getComputedTiming(), keys = a.effect.getKeyframes();
+      if (!(c.duration > 0) || !keys.length) { rest([a]); return; }
+      info = { anim: a, delay: c.delay / 1000, dur: c.duration / 1000, n: c.iterations, dir: c.direction, fill: c.fill, easing: c.easing, keys: keys };
+      if (keep) keys.forEach(function (k) {
+        Object.keys(k).forEach(function (p) {
+          // Shorthands list every sub-property; only ones that really change matter.
+          if (USED.test(p) || keys.every(function (q) { return q[p] === k[p]; })) return;
+          skipped[p.replace(/[A-Z]/g, function (x) { return '-' + x.toLowerCase(); })] = 1;
+        });
+      });
+      if (!groups.has(t)) groups.set(t, {});
+      var slot = a.effect.pseudoElement || '';
+      (groups.get(t)[slot] = groups.get(t)[slot] || []).push(info);
+    });
+
+    if (Object.keys(skipped).length) warn('These animated properties were skipped: ' + Object.keys(skipped).join(', '));
+
+    // One shared timeline. Endless animations repeat in whole cycles to fill it,
+    // so the result loops without a jump.
+    var all = [], end = 0, cycle = 0;
+    groups.forEach(function (g) { for (var k in g) all = all.concat(g[k]); });
+    all.forEach(function (i) {
+      if (i.n === Infinity) { cycle = Math.max(cycle, i.dur * (/alternate/.test(i.dir) ? 2 : 1)); end = Math.max(end, i.delay); }
+      else end = Math.max(end, i.delay + i.dur * i.n);
+    });
+    if (cycle) end = Math.max(1, Math.ceil(end / cycle - 1e-6)) * cycle;
+    if (end > MAX_LENGTH) { end = MAX_LENGTH; if (keep) warn('Long animations were cut at ' + MAX_LENGTH + ' seconds'); }
+
+    var count = 0, raw = [];
+    if (keep && end > 0) groups.forEach(function (g, el) {
+      for (var slot in g) {
+        var rows = {};
+        for (var kind in KINDS) rows[kind] = sample(el, slot, g[slot], end, kind);
+        raw.push({ el: el, slot: slot, rows: rows });
+      }
+    });
+    rest(list);
+    raw.forEach(function (x) {
+      var tracks = toTracks(x.rows, state(x.el, x.slot));
+      if (!tracks) return;
+      count++;
+      if (x.slot) { x.el.__pseudoMotion = x.el.__pseudoMotion || {}; x.el.__pseudoMotion[x.slot] = tracks; } else x.el.__motion = tracks;
+    });
+    return { duration: r3(end), loop: cycle > 0, count: count };
+
+    // ---------- helpers ----------
+
+    function rest(anims) {
+      anims.forEach(function (a) {
+        try { var t = a.effect && a.effect.getComputedTiming(); if (t && t.iterations === Infinity) a.cancel(); else a.finish(); } catch (e) { try { a.cancel(); } catch (e2) { /* gone */ } }
+      });
+    }
+
+    /** Where the element is right now, as one transform about its centre plus plain values. */
+    function state(el, slot) {
+      var s = win.getComputedStyle(el, slot || null), w = num(s.width), h = num(s.height);
+      if (s.boxSizing !== 'border-box') {
+        w += num(s.paddingLeft) + num(s.paddingRight) + num(s.borderLeftWidth) + num(s.borderRightWidth);
+        h += num(s.paddingTop) + num(s.paddingBottom) + num(s.borderTopWidth) + num(s.borderBottomWidth);
+      }
+      var m = new DOMMatrix(), part = function (v, size) { return /%$/.test(v || '') ? num(v) / 100 * size : num(v); };
+      if (s.translate && s.translate !== 'none') { var t = s.translate.split(' '); m = m.translate(part(t[0], w), part(t[1], h)); }
+      var turn = 0;
+      if (s.rotate && s.rotate !== 'none') { turn = num(s.rotate.split(' ').pop()); m = m.rotate(turn); }
+      if (s.scale && s.scale !== 'none') { var k = s.scale.split(' '); m = m.scale(num(k[0]), k[1] === undefined ? num(k[0]) : num(k[1])); }
+      if (s.transform && s.transform !== 'none') { if (/3d/.test(s.transform)) warn('3D movement was flattened to 2D'); m = m.multiply(new DOMMatrix(s.transform)); }
+      var o = s.transformOrigin.split(' ').map(num), ox = o[0] - w / 2, oy = o[1] - h / 2;
+      var sx = Math.sqrt(m.a * m.a + m.b * m.b), det = m.a * m.d - m.b * m.c;
+      var moved = s.position !== 'static', side = function (v) { return moved && v !== 'auto' ? num(v) : 0; };
+      return {
+        x: m.e + ox - (m.a * ox + m.c * oy) + side(s.left) + num(s.marginLeft), y: m.f + oy - (m.b * ox + m.d * oy) + side(s.top) + num(s.marginTop),
+        sx: sx, sy: sx ? det / sx : Math.sqrt(m.c * m.c + m.d * m.d), r: Math.atan2(m.b, m.a) * 180 / Math.PI,
+        o: s.visibility === 'hidden' ? 0 : +s.opacity, w: w, h: h, bg: parseColor(s.backgroundColor), fg: parseColor(s.color)
+      };
+    }
+
+    /** Visit all key moments of one element. Each row: time, state, easing into it. */
+    function sample(el, slot, infos, total, kind) {
+      var part = infos.map(function (i) {
+        var keys = i.keys.filter(function (k) { return Object.keys(k).some(function (p) { return KINDS[kind].test(p); }); });
+        return keys.length ? Object.assign({}, i, { keys: keys }) : null;
+      }).filter(Boolean);
+      if (!part.length) return null;
+      var marks = {}; // time -> easing used by the stretch that ends there
+      function mark(t, ease) {
+        if (t < -1e-6 || t > total + 1e-6) return;
+        t = Math.round(Math.max(0, Math.min(total, t)) * 10000) / 10000;
+        if (!(t in marks) || (ease && !marks[t])) marks[t] = ease || marks[t] || null;
+      }
+      var spins = kind === 'move' && part.some(function (i) { return i.keys.some(function (k) { return /rotate|matrix/.test(k.transform || '') || k.rotate; }); });
+      var still = win.getComputedStyle(el, slot || null), org = still.transformOrigin.split(' ').map(num);
+      var swings = spins && (Math.abs(org[0] - num(still.width) / 2) > 1 || Math.abs(org[1] - num(still.height) / 2) > 1);
+      mark(0); mark(total);
+      part.forEach(function (i) {
+        if (i.delay > 0) { mark(i.delay); if (!/backwards|both/.test(i.fill)) mark(i.delay - EPS); }
+        var reps = Math.min(MAX_REPEATS, Math.ceil(Math.min(i.n, (total - i.delay) / i.dur) - 1e-6));
+        for (var n = 0; n < reps; n++) {
+          var start = i.delay + n * i.dur, back = i.dir === 'reverse' || (i.dir === 'alternate' && n % 2) || (i.dir === 'alternate-reverse' && !(n % 2));
+          var keys = i.keys.slice().sort(function (a, b) { return a.computedOffset - b.computedOffset; });
+          if (n && !/alternate/.test(i.dir)) mark(start - EPS); // the jump back to the beginning
+          mark(start);
+          for (var k = 0; k < keys.length - 1; k++) {
+            var from = keys[k].computedOffset, to = keys[k + 1].computedOffset;
+            if (to <= from) continue;
+            var e = keys[k].easing !== 'linear' || i.easing === 'linear' || keys.length > 2 ? keys[k].easing : i.easing, b = bezier(e);
+            if (back) b = flip(b);
+            var a0 = start + (back ? 1 - to : from) * i.dur, a1 = start + (back ? 1 - from : to) * i.dur;
+            if (n && !/alternate/.test(i.dir) && Math.abs(a0 - start) < 1e-6) a0 = start;
+            // steps() and linear() curves: follow the browser closely instead.
+            // So does turning about an off-centre point, where the centre travels along an arc.
+            var hold = /^steps?/.test(e), steps = hold && +(/steps\((\d+)/.exec(e) || [0, 1])[1];
+            var parts = hold ? Math.min(60, steps) : b === false || swings || (i.easing !== 'linear' && keys.length > 2) ? 16 : 1;
+            for (var q = 1; q <= parts; q++) {
+              var at = a0 + (a1 - a0) * q / parts, last = Math.abs(at - start - i.dur) < 1e-6 && n < reps - 1 && !/alternate/.test(i.dir);
+              mark(last ? at - EPS : at, hold ? 'hold' : parts === 1 && b ? b : 'linear');
+            }
+          }
+        }
+        var stop = i.delay + i.dur * i.n;
+        if (stop < total && !/forwards|both/.test(i.fill)) { mark(stop - EPS, marks[Math.round(stop * 10000) / 10000]); mark(stop + EPS); }
+      });
+      infos.forEach(function (i) { i.anim.pause(); });
+      function seek(t) { infos.forEach(function (i) { i.anim.currentTime = t * 1000; }); return state(el, slot); }
+      var times = Object.keys(marks).map(Number).sort(function (a, b) { return a - b; }), prev = null, angle = 0;
+      return times.map(function (t, n) {
+        // The very end of a loop must show the finish, not the first frame again.
+        var at = n === times.length - 1 && part.some(function (i) { return i.n === Infinity && !/alternate/.test(i.dir); }) ? t - 0.0001 : t;
+        if (spins && prev) { // count full turns by following the angle in small steps
+          for (var q = 1; q <= 24; q++) { var p = seek(prev.t + (at - prev.t) * q / 24), d = p.r - prev.r; d -= 360 * Math.round(d / 360); angle += d; prev.r = p.r; }
+        }
+        var st = seek(at);
+        if (!prev) { angle = st.r; prev = { r: st.r }; }
+        prev.t = at; st.r = spins ? angle : st.r;
+        return { t: t, s: st, e: marks[t] };
+      });
+    }
+
+    function toTracks(rows, base) {
+      var out = {}, any = false;
+      var kindOf = { x: 'move', y: 'move', r: 'move', s: 'move' };
+      function track(name, get, same) {
+        var mine = rows[kindOf[name] || name]; if (!mine) return;
+        var pts = mine.map(function (r) { return { t: r3(r.t), v: get(r.s), e: r.e === 'linear' ? null : r.e }; });
+        // Drop points that change nothing.
+        pts = pts.filter(function (p, i) { return !i || i === pts.length - 1 || !(same(pts[i - 1].v, p.v) && same(p.v, pts[i + 1].v)); });
+        while (pts.length > 1 && same(pts[pts.length - 1].v, pts[pts.length - 2].v)) pts.pop();
+        if (pts.length > 1) { out[name] = pts; any = true; }
+      }
+      var close = function (tol) { return function (a, b) { return Math.abs(a - b) <= tol; }; };
+      var sameColor = function (a, b) { return 'rgba'.split('').every(function (k) { return Math.abs(a[k] - b[k]) < 0.004; }); };
+      track('x', function (s) { return r3(s.x - base.x); }, close(0.02));
+      track('y', function (s) { return r3(s.y - base.y); }, close(0.02));
+      track('r', function (s) { var v = s.r - base.r; return Math.abs(v - Math.round(v)) < 0.03 ? Math.round(v) : r3(v); }, close(0.05));
+      var ratio = function (a, b) { return r3(b ? a / b : a); };
+      track('s', function (s) { return { x: ratio(s.sx, base.sx), y: ratio(s.sy, base.sy) }; }, function (a, b) { return Math.abs(a.x - b.x) < 0.0015 && Math.abs(a.y - b.y) < 0.0015; });
+      track('o', function (s) { return r3(s.o); }, close(0.002));
+      if (base.w) track('w', function (s) { return Math.max(0.01, r3(s.w)); }, close(0.05));
+      if (base.h) track('h', function (s) { return Math.max(0.01, r3(s.h)); }, close(0.05));
+      if (base.bg) track('bg', function (s) { return s.bg || base.bg; }, sameColor);
+      if (base.fg) track('fg', function (s) { return s.fg || base.fg; }, sameColor);
+      return any ? out : null;
+    }
+  }
+
+  return { capture: capture, bezier: bezier };
+})();
+/*
+ * extract.js - turns a rendered HTML document into a plain tree of layers.
+ *
+ * It never parses CSS itself. The browser lays the page out, then we read back
+ * each element's computed style and position. Auto-layout is worked out from
+ * where things actually landed, so flexbox, grid, tables and plain blocks all
+ * go through the same code.
+ *
+ * Output node types: frame, text, image, svg (see README "How it works").
+ */
+var Extractor = (function () {
+  'use strict';
+
+  var TOL = 1.01; // positions closer than this many px count as equal
+
+  // ---------- small helpers ----------
+
+  function px(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
+  function near(a, b, t) { return Math.abs(a - b) <= (t === undefined ? TOL : t); }
+  function round(n) { return Math.round(n * 100) / 100; }
+
+  /** Split on a separator, ignoring separators inside brackets or quotes. */
+  function splitTop(str, sep) {
+    var out = [], depth = 0, quote = '', cur = '';
+    for (var i = 0; i < str.length; i++) {
+      var ch = str[i];
+      if (quote) { if (ch === quote) quote = ''; cur += ch; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (depth === 0 && (sep === ' ' ? /\s/.test(ch) : ch === sep)) {
+        if (cur.trim()) out.push(cur.trim());
+        cur = '';
+      } else cur += ch;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+
+  var colorCtx = null, colorCache = {};
+  /** Any CSS colour (rgb, oklch, color-mix result...) to 0..1 RGBA. */
+  function parseColor(str) {
+    if (!str || str === 'none') return null;
+    if (colorCache[str]) return Object.assign({}, colorCache[str]);
+    var c, m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/.exec(str);
+    if (m) {
+      c = { r: m[1] / 255, g: m[2] / 255, b: m[3] / 255, a: m[4] === undefined ? 1 : m[5] ? m[4] / 100 : +m[4] };
+    } else {
+      if (!colorCtx) {
+        var cv = document.createElement('canvas'); cv.width = cv.height = 1;
+        colorCtx = cv.getContext('2d', { willReadFrequently: true });
+      }
+      colorCtx.fillStyle = '#010203';
+      colorCtx.fillStyle = str;
+      if (colorCtx.fillStyle === '#010203') return null; // not a colour
+      colorCtx.clearRect(0, 0, 1, 1);
+      colorCtx.fillRect(0, 0, 1, 1);
+      var d = colorCtx.getImageData(0, 0, 1, 1).data;
+      c = { r: d[0] / 255, g: d[1] / 255, b: d[2] / 255, a: d[3] / 255 };
+    }
+    colorCache[str] = c;
+    return Object.assign({}, c);
+  }
+  function solid(c) { return { type: 'SOLID', color: { r: c.r, g: c.g, b: c.b }, opacity: c.a }; }
+  function hex(c) {
+    function h(v) { return ('0' + Math.round(v * 255).toString(16)).slice(-2); }
+    return '#' + h(c.r) + h(c.g) + h(c.b);
+  }
+
+  // ---------- gradients ----------
+
+  function parseStops(parts, length) {
+    var stops = [];
+    parts.forEach(function (p) {
+      var t = splitTop(p, ' '), c = parseColor(t[0]);
+      if (!c) return;
+      var pos = t.slice(1).map(function (v) {
+        if (/%$/.test(v)) return px(v) / 100;
+        if (/deg$/.test(v)) return px(v) / 360;
+        if (/turn$/.test(v)) return px(v);
+        return px(v) / (length || 1);
+      });
+      if (!pos.length) stops.push({ color: c, position: null });
+      pos.forEach(function (q) { stops.push({ color: Object.assign({}, c), position: q }); });
+    });
+    if (stops.length < 2) return null;
+    if (stops[0].position === null) stops[0].position = 0;
+    if (stops[stops.length - 1].position === null) stops[stops.length - 1].position = 1;
+    for (var i = 1; i < stops.length; i++) {
+      if (stops[i].position !== null) { stops[i].position = Math.max(stops[i].position, stops[i - 1].position); continue; }
+      var j = i; while (stops[j].position === null) j++;
+      var from = stops[i - 1].position, step = (stops[j].position - from) / (j - i + 1);
+      for (var k = i; k < j; k++) stops[k].position = from + step * (k - i + 1);
+    }
+    // CSS fades "transparent" without going through black. Figma does not, so
+    // borrow the neighbour's colour for fully transparent stops.
+    stops.forEach(function (s, n) {
+      if (s.color.a > 0) return;
+      var nb = [stops[n - 1], stops[n + 1]].filter(function (x) { return x && x.color.a > 0; })[0];
+      if (nb) s.color = { r: nb.color.r, g: nb.color.g, b: nb.color.b, a: 0 };
+    });
+    stops.forEach(function (s) { s.position = Math.min(1, Math.max(0, s.position)); });
+    return stops;
+  }
+
+  function position(str, w, h) {
+    var t = splitTop(str || '50% 50%', ' ');
+    function one(v, size) {
+      if (v === 'left' || v === 'top') return 0;
+      if (v === 'right' || v === 'bottom') return size;
+      if (v === undefined || v === 'center') return size / 2;
+      return /%$/.test(v) ? px(v) / 100 * size : px(v);
+    }
+    if (t[0] === 'top' || t[0] === 'bottom' || t[1] === 'left' || t[1] === 'right') t.reverse();
+    return { x: one(t[0], w), y: one(t[1], h) };
+  }
+
+  /** CSS gradient to a Figma gradient paint for a box of w x h. */
+  function parseGradient(str, w, h) {
+    var m = /^(linear|radial|conic)-gradient\(([\s\S]*)\)$/.exec(str);
+    if (!m || !w || !h) return null;
+    var args = splitTop(m[2], ','), first = args[0], hasPrelude = !parseColor(splitTop(first, ' ')[0]);
+    var pre = hasPrelude ? args.shift() : '', stops, T, d;
+
+    if (m[1] === 'linear') {
+      var ang = Math.PI;
+      if (/^to /.test(pre)) {
+        var r = /right/.test(pre), l = /left/.test(pre), t = /top/.test(pre), b = /bottom/.test(pre);
+        if ((r || l) && (t || b)) ang = Math.atan2((r ? 1 : -1) * h, (t ? 1 : -1) * w);
+        else ang = r ? Math.PI / 2 : l ? -Math.PI / 2 : t ? 0 : Math.PI;
+      } else if (pre) ang = /rad$/.test(pre) ? px(pre) : /turn$/.test(pre) ? px(pre) * 2 * Math.PI : px(pre) * Math.PI / 180;
+      d = { x: Math.sin(ang), y: -Math.cos(ang) };
+      var L = Math.abs(w * d.x) + Math.abs(h * d.y);
+      T = axis(d, L, w / 2, h / 2, 0.5);
+      stops = parseStops(args, L);
+      return stops && { type: 'GRADIENT_LINEAR', gradientTransform: T, gradientStops: stops };
+    }
+    if (m[1] === 'radial') {
+      var at = pre.split(/\bat\b/), c = position(at[1], w, h), shape = at[0].trim();
+      var dx = [c.x, w - c.x], dy = [c.y, h - c.y], rx, ry, size = /closest|farthest/.exec(shape);
+      var closest = size && size[0] === 'closest', pick = closest ? Math.min : Math.max;
+      var ex = pick(Math.abs(dx[0]), Math.abs(dx[1])), ey = pick(Math.abs(dy[0]), Math.abs(dy[1]));
+      var lens = shape.match(/-?[\d.]+(px|%)/g);
+      if (lens) {
+        rx = /%/.test(lens[0]) ? px(lens[0]) / 100 * w : px(lens[0]);
+        ry = lens[1] ? (/%/.test(lens[1]) ? px(lens[1]) / 100 * h : px(lens[1])) : rx;
+      } else if (/circle/.test(shape)) {
+        rx = ry = /side/.test(shape) ? pick(ex, ey) : Math.sqrt(ex * ex + ey * ey);
+      } else {
+        var k = /side/.test(shape) ? 1 : Math.SQRT2;
+        rx = ex * k; ry = ey * k;
+      }
+      rx = Math.max(rx, 0.01); ry = Math.max(ry, 0.01);
+      T = [[w / (2 * rx), 0, 0.5 - c.x / (2 * rx)], [0, h / (2 * ry), 0.5 - c.y / (2 * ry)]];
+      stops = parseStops(args, rx);
+      return stops && { type: 'GRADIENT_RADIAL', gradientTransform: T, gradientStops: stops };
+    }
+    var from = /from\s+(-?[\d.]+)(deg|turn|rad)/.exec(pre), a0 = 0;
+    if (from) a0 = from[2] === 'deg' ? from[1] * Math.PI / 180 : from[2] === 'turn' ? from[1] * 2 * Math.PI : +from[1];
+    var cc = position((pre.split(/\bat\b/)[1] || '').trim(), w, h);
+    d = { x: Math.sin(a0), y: -Math.cos(a0) };
+    T = axis(d, Math.max(w, h), cc.x, cc.y, 0.5);
+    stops = parseStops(args, 360);
+    return stops && { type: 'GRADIENT_ANGULAR', gradientTransform: T, gradientStops: stops };
+
+    function axis(dir, len, cx, cy, mid) {
+      var ux = dir.x, uy = dir.y, vx = -dir.y, vy = dir.x;
+      return [
+        [w * ux / len, h * uy / len, mid - (cx * ux + cy * uy) / len],
+        [w * vx / len, h * vy / len, mid - (cx * vx + cy * vy) / len]
+      ];
+    }
+  }
+
+  function parseShadows(str, inner) {
+    if (!str || str === 'none') return [];
+    return splitTop(str, ',').map(function (s) {
+      var parts = splitTop(s, ' '), nums = [], col = null, inset = false;
+      parts.forEach(function (p) {
+        if (p === 'inset') inset = true;
+        else if (/^-?[\d.]+(px)?$/.test(p)) nums.push(px(p));
+        else col = parseColor(p) || col;
+      });
+      if (!col || col.a === 0 || (!nums[0] && !nums[1] && !nums[2] && !nums[3])) return null;
+      return {
+        type: inset || inner ? 'INNER_SHADOW' : 'DROP_SHADOW', color: col,
+        offset: { x: nums[0] || 0, y: nums[1] || 0 }, radius: nums[2] || 0, spread: nums[3] || 0,
+        visible: true, blendMode: 'NORMAL'
+      };
+    }).filter(Boolean).reverse();
+  }
+
+  // ---------- geometry ----------
+
+  var shift = 0; // vertical offset for content pinned to the bottom of the screen
+  function rectOf(r) { return { x: r.left, y: r.top + shift, w: r.width, h: r.height }; }
+  function union(list) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    list.forEach(function (r) {
+      x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y);
+      x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h);
+    });
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  var AX = {
+    H: { s: 'x', l: 'w', cs: 'y', cl: 'h', p0: 'l', p1: 'r', c0: 't', c1: 'b' },
+    V: { s: 'y', l: 'h', cs: 'x', cl: 'w', p0: 't', p1: 'b', c0: 'l', c1: 'r' }
+  };
+  /** Group items whose spans overlap along one axis. */
+  function cluster(items, s, l) {
+    var sorted = items.slice().sort(function (a, b) { return a[s] - b[s]; }), out = [], end = -Infinity;
+    sorted.forEach(function (it) {
+      if (!out.length || it[s] >= end - 2) out.push([it]); else out[out.length - 1].push(it);
+      end = Math.max(end, it[s] + it[l]);
+    });
+    return out;
+  }
+
+  function blankFrame(name, r) {
+    return { type: 'frame', name: name, x: r.x, y: r.y, w: r.w, h: r.h, fills: [], children: [], meta: {} };
+  }
+
+  /**
+   * Work out auto-layout for `frame` given its in-flow items.
+   * Returns false when the items overlap in a way auto-layout can't express;
+   * the caller then keeps fixed positions for that one frame.
+   */
+  function arrange(frame, pad, items, hint) {
+    hint = hint || {};
+    if (!items.length) return false;
+    var box = { x: frame.x + pad.l, y: frame.y + pad.t, w: frame.w - pad.l - pad.r, h: frame.h - pad.t - pad.b };
+    var dir = null, rows, i;
+
+    if (items.length === 1) dir = hint.dir || 'V';
+    else if (hint.dir && !hint.wrap) {
+      dir = hint.dir;
+      var a0 = AX[dir];
+      items = items.slice().sort(function (a, b) { return a[a0.s] - b[a0.s]; });
+    } else {
+      rows = cluster(items, 'y', 'h');
+      if (hint.wrap && hint.dir === 'H' && rows.length > 1 && tryWrap()) return true;
+      if (rows.length > 1) { items = rows.map(function (g) { return g.length > 1 ? group(g, 'Row') : g[0]; }); dir = 'V'; }
+      else {
+        var cols = cluster(items, 'x', 'w');
+        if (cols.length < 2) return false;
+        items = cols.map(function (g) { return g.length > 1 ? group(g, 'Column') : g[0]; }); dir = 'H';
+      }
+    }
+
+    function group(list, name) {
+      var u = union(list), g;
+      if (name === 'Row') { u.x = Math.min(u.x, box.x); u.w = Math.max(u.w, box.x + box.w - u.x); }
+      g = blankFrame(name, u);
+      if (!arrange(g, { t: 0, r: 0, b: 0, l: 0 }, list, { grid: hint.grid, align: hint.align, justify: hint.justify })) g.children = list;
+      return g;
+    }
+
+    function tryWrap() {
+      var gap = null, cross = null, ok = true, prevBottom = null;
+      if (items.some(function (it) { return it.meta.grow; })) return false;
+      rows.forEach(function (row) {
+        row.sort(function (a, b) { return a.x - b.x; });
+        if (!near(row[0].x, box.x)) ok = false;
+        var top = row[0].y, bot = 0;
+        row.forEach(function (it, n) {
+          if (!near(it.y, top)) ok = false;
+          bot = Math.max(bot, it.y + it.h);
+          if (n) { var g = it.x - row[n - 1].x - row[n - 1].w; if (gap === null) gap = g; else if (!near(g, gap)) ok = false; }
+        });
+        if (prevBottom !== null) { var c = top - prevBottom; if (cross === null) cross = c; else if (!near(c, cross)) ok = false; }
+        prevBottom = bot;
+      });
+      if (!ok || gap < 0 || cross < 0) return false;
+      frame.children = [].concat.apply([], rows);
+      frame.children.forEach(function (c) { c.meta.cls = 's'; });
+      frame.layout = {
+        dir: 'H', wrap: true, gap: round(gap || 0), crossGap: round(cross || 0), pad: padOut(pad),
+        primary: 'MIN', counter: 'MIN', fitMain: false, fitCross: near(prevBottom, box.y + box.h)
+      };
+      return true;
+    }
+
+    var A = AX[dir], n = items.length, start = box[A.s], end = start + box[A.l];
+    var lead = items[0][A.s] - start, lastIt = items[n - 1], trail = end - (lastIt[A.s] + lastIt[A.l]);
+    var gaps = [], min = 0;
+    for (i = 1; i < n; i++) gaps.push(items[i][A.s] - items[i - 1][A.s] - items[i - 1][A.l]);
+    if (gaps.length) min = Math.min.apply(null, gaps);
+    if (lead < -TOL) return false;
+    var uniform = gaps.every(function (g) { return near(g, min); });
+    pad = { t: pad.t, r: pad.r, b: pad.b, l: pad.l };
+
+    // --- main axis
+    var primary = 'MIN', j = hint.justify || '';
+    var wantsCenter = /center|around|evenly/.test(j) || hint.center || (dir === 'H' && hint.textAlign === 'center');
+    var wantsEnd = /end|right/.test(j) || (dir === 'H' && /right|end/.test(hint.textAlign || ''));
+    if (/space-between/.test(j) && n > 1 && uniform && near(lead, 0) && near(trail, 0) && !items.some(function (it) { return it.meta.grow; })) primary = 'SPACE_BETWEEN';
+    else if (wantsCenter && lead > 0.5 && near(lead, trail, 2)) primary = 'CENTER';
+    else if (wantsEnd && lead > TOL && near(trail, 0)) primary = 'MAX';
+    else if (lead > 0.5) { pad[A.p0] += lead; lead = 0; }
+
+    // --- cross axis: classify every item against the content box
+    var c0 = box[A.cs], c1 = c0 + box[A.cl], count = { s: 0, e: 0, c: 0 }, counter = 'MIN', k;
+    // Blocks that all share the same side margins: use padding on the container.
+    var m0 = items[0][A.cs] - c0, m1 = c1 - items[0][A.cs] - items[0][A.cl];
+    if (dir === 'V' && m0 >= 0 && m1 >= 0 && m0 + m1 > TOL && items.every(function (x) { return x.meta.stretch && near(x.x - c0, m0) && near(c1 - x.x - x.w, m1); })) {
+      pad.l += m0; pad.r += m1; c0 += m0; c1 -= m1;
+    }
+    for (i = 0; i < n; i++) {
+      var it = items[i], lo = it[A.cs] - c0, hi = c1 - it[A.cs] - it[A.cl];
+      if (lo < -TOL) return false;
+      it.meta.lo = lo;
+      it.meta.hi = hi;
+      it.meta.cls = near(lo, 0) && near(hi, 0) ? 'fill' : dir === 'V' && it.meta.stretch && hi > 0 ? 'm' : near(lo, 0) ? 's' : near(lo, hi, 2) ? 'c' : near(hi, 0) ? 'e' : 'o';
+      if (count[it.meta.cls] !== undefined) count[it.meta.cls]++;
+    }
+    var offs = items.filter(function (x) { return /[om]/.test(x.meta.cls); }).length;
+    if (dir === 'H' && /baseline/.test(hint.align || '') && (offs || count.s + count.c + count.e < n)) {
+      counter = 'BASELINE';
+      items.forEach(function (x) { if (x.meta.cls !== 'fill' || n > 1) x.meta.cls = 's'; });
+    } else {
+      var best = /center/.test(hint.align || '') ? 'c' : /end/.test(hint.align || '') ? 'e' : 's';
+      for (k in count) if (count[k] > count[best]) best = k;
+      counter = best === 'c' ? 'CENTER' : best === 'e' ? 'MAX' : 'MIN';
+      // Short rounding differences inside a row of mixed heights: accept them.
+      items = items.map(function (x) {
+        var want = x.meta.cls === 'fill' || x.meta.cls === best;
+        return want ? x : wrapCross(x);
+      });
+    }
+
+    function wrapCross(x) {
+      var r = { x: x.x, y: x.y, w: x.w, h: x.h }; r[A.cs] = c0; r[A.cl] = c1 - c0;
+      var f = blankFrame(labelOf(x) + ' position', r), cls = x.meta.cls, p = { t: 0, r: 0, b: 0, l: 0 };
+      if (cls === 'o' || cls === 'm') p[A.c0] = round(x.meta.lo);
+      if (cls === 'm') p[A.c1] = round(x.meta.hi);
+      f.children = [x];
+      f.meta = { cls: 'fill', grow: x.meta.grow, autoStart: x.meta.autoStart };
+      if (cls === 'm') x.meta.grow = true; // fills the row between its margins
+      x.meta.cls = 's';
+      f.layout = {
+        dir: dir === 'V' ? 'H' : 'V', gap: 0, pad: p, counter: 'MIN',
+        primary: cls === 'c' ? 'CENTER' : cls === 'e' ? 'MAX' : 'MIN', fitMain: false, fitCross: true
+      };
+      return f;
+    }
+
+    // --- uneven gaps: pick one spacing, the rest becomes padding
+    if (!uniform) {
+      // Prefer the most common gap, if tighter spots can give up some padding.
+      var tally = {}, common = null;
+      gaps.forEach(function (g) { var key = Math.round(g); tally[key] = (tally[key] || 0) + 1; if (tally[key] > 1 && (common === null || tally[key] > tally[Math.round(common)])) common = g; });
+      if (common !== null && common > min + TOL) {
+        var give = [], fits = gaps.every(function (g, q) {
+          var need = common - g; if (need <= TOL) return true;
+          var pv = items[q]; if (pv.type !== 'frame' || !pv.layout || pv.meta.visual || pv.clip || pv.meta['fix' + dir] || pv.layout.pad[A.p1] < need) return false;
+          give.push([pv, need]); return true;
+        });
+        if (fits) {
+          give.forEach(function (gv) { gv[0].layout.pad[A.p1] = round(gv[0].layout.pad[A.p1] - gv[1]); gv[0][A.l] -= gv[1]; });
+          gaps = gaps.map(function (g) { return Math.max(g, common); }); min = common;
+        }
+      }
+      for (i = 1; i < n; i++) {
+        var extra = gaps[i - 1] - min;
+        if (near(extra, 0)) continue;
+        var t = items[i], push = t.meta.autoStart && near(trail, 0);
+        if (!push && t.type === 'frame' && t.layout && !t.meta.visual && !t.clip) {
+          t.layout.pad[A.p0] = round(t.layout.pad[A.p0] + extra); t[A.s] -= extra; t[A.l] += extra;
+          continue;
+        }
+        var rr = { x: t.x, y: t.y, w: t.w, h: t.h }; rr[A.s] -= extra; rr[A.l] += extra;
+        var w = blankFrame(labelOf(t) + ' spacing', rr), wp = { t: 0, r: 0, b: 0, l: 0 };
+        if (!push) wp[A.p0] = round(extra);
+        w.meta = { cls: t.meta.cls, grow: push || t.meta.grow };
+        t.meta.cls = 'fill';
+        w.children = [t];
+        w.layout = { dir: dir, gap: 0, pad: wp, primary: push ? 'MAX' : 'MIN', counter: 'MIN', fitMain: !push, fitCross: true };
+        items[i] = w;
+      }
+    }
+
+    // --- grid and table rows: equal columns stretch, otherwise the widest does
+    if (hint.grid && dir === 'H' && n > 1) {
+      var full = near(lead, 0) && near(trail, 0), ws = items.map(function (x) { return x.w; }), max = Math.max.apply(null, ws);
+      var equal = ws.every(function (v) { return near(v, max, 2); });
+      items.forEach(function (x) { x.meta.grow = full && (equal || x.w === max); if (!x.meta.grow) x.meta.fixedMain = true; });
+    }
+
+    frame.children = items;
+    frame.layout = {
+      noStretch: dir === 'H' && !/^(|normal|stretch)$/.test(hint.align || ''),
+      dir: dir, gap: primary === 'SPACE_BETWEEN' ? 0 : round(min), pad: padOut(pad), primary: primary, counter: counter,
+      fitMain: near(lead, 0) && near(trail, 0) && primary !== 'SPACE_BETWEEN' && !items.some(function (x) { return x.meta.grow; }),
+      fitCross: items.some(function (x) { return near(x[A.cl], box[A.cl]); })
+    };
+    return true;
+  }
+  function labelOf(n) { return n.name || (n.chars || 'Layer').replace(/\s+/g, ' ').slice(0, 24); }
+  function padOut(p) {
+    function f(v) { return Math.max(0, round(v)); }
+    return { t: f(p.t), r: f(p.r), b: f(p.b), l: f(p.l) };
+  }
+
+  /** Decide Fixed / Hug / Fill for every layer, from the top down. */
+  function sizeTree(node, sh, sv) {
+    node.sizeH = sh; node.sizeV = sv;
+    if (node.type !== 'frame') return;
+    var L = node.layout;
+    function natural(c, ax) {
+      if (c.type === 'text') return ax === 'H' ? (c.lines > 1 || c.truncate || c.fixedWidth ? 'FIXED' : 'HUG') : 'HUG';
+      if (c.type !== 'frame' || !c.layout || c.meta['fix' + ax]) return 'FIXED';
+      return (c.layout.dir === ax ? c.layout.fitMain : c.layout.fitCross) && !c.meta.keep ? 'HUG' : 'FIXED';
+    }
+    if (!L) { node.children.forEach(function (c) { sizeTree(c, natural(c, 'H'), natural(c, 'V')); }); return; }
+    var main = L.dir, cross = main === 'H' ? 'V' : 'H';
+    var pm = main === 'H' ? sh : sv, pc = main === 'H' ? sv : sh, A = AX[main];
+    var flow = node.children.filter(function (c) { return !c.absolute; }), definer = null;
+    if (pc === 'HUG') definer = flow.slice().sort(function (a, b) { return b[A.cl] - a[A.cl]; })[0];
+    node.children.forEach(function (c) {
+      var m = natural(c, main), x = natural(c, cross);
+      if (!c.absolute) {
+        if (c.meta.grow && pm !== 'HUG') m = 'FILL';
+        else if (c.meta.fixedMain) m = 'FIXED';
+        if (c.meta.cls === 'fill' && c !== definer && !L.wrap && c.type !== 'svg' && L.counter !== 'BASELINE' && !c.meta['px' + cross] && !(cross === 'V' && (c.type === 'text' || L.noStretch))) x = 'FILL';
+      }
+      sizeTree(c, main === 'H' ? m : x, main === 'H' ? x : m);
+    });
+  }
+
+  // ---------- reading the page ----------
+
+  var REPLACED = /^(svg|img|canvas|video|iframe|object|embed|input|textarea|select|button|progress|meter|hr)$/;
+  var SKIP = /^(script|style|link|meta|title|head|template|noscript|source|track|datalist|option|optgroup|base|param)$/;
+
+  function create(win, warn) {
+    var doc = win.document, jobs = [], vh = win.innerHeight;
+    var cs = function (el, pseudo) { return win.getComputedStyle(el, pseudo || null); };
+
+    function typed(el, prop) {
+      try { var v = el.computedStyleMap().get(prop); return v ? String(v) : ''; } catch (e) { return ''; }
+    }
+
+    // --- page preparation: things geometry can't be read through directly
+
+    var timeline = null;
+    function prepare(keepMotion) {
+      // Record animations if wanted, then leave the page in its resting state.
+      timeline = Motion.capture(win, keepMotion, parseColor, warn);
+      var all = Array.prototype.slice.call(doc.body ? doc.body.querySelectorAll('*') : []);
+      all.unshift(doc.body);
+      // ::before / ::after become real elements so they can be measured.
+      all.forEach(function (el) {
+        if (el.closest('svg') || REPLACED.test(el.tagName.toLowerCase()) && el.tagName !== 'BUTTON') return;
+        ['::before', '::after'].forEach(function (which) { realisePseudo(el, which); });
+      });
+      // Rotation is stored on the layer, so measure elements un-rotated.
+      all.forEach(function (el) {
+        var s = cs(el), tr = s.transform, rot = 0;
+        if (tr && tr !== 'none') {
+          var m = /^matrix\(([^)]+)\)/.exec(tr);
+          if (m) {
+            var v = m[1].split(',').map(Number);
+            rot = Math.atan2(v[1], v[0]) * 180 / Math.PI;
+            if (Math.abs(rot) > 0.1) {
+              var sx = Math.sqrt(v[0] * v[0] + v[1] * v[1]), sy = Math.sqrt(v[2] * v[2] + v[3] * v[3]);
+              el.style.setProperty('transform', 'matrix(' + [sx, 0, 0, sy, v[4], v[5]].join(',') + ')', 'important');
+              el.__rot = rot;
+            }
+          }
+        }
+        if (s.rotate && s.rotate !== 'none' && /^-?[\d.]+deg$/.test(s.rotate)) {
+          el.style.setProperty('rotate', 'none', 'important');
+          el.__rot = (el.__rot || 0) + px(s.rotate);
+        }
+      });
+    }
+
+    function realisePseudo(el, which) {
+      var p = cs(el, which), content = p.content;
+      if (!content || content === 'none' || content === 'normal' || p.display === 'none') return;
+      var text = '', m = content.match(/"(?:[^"\\]|\\.)*"/g);
+      if (m) text = m.map(function (q) { return q.slice(1, -1).replace(/\\(["\\])/g, '$1'); }).join('');
+      else if (!/^["']/.test(content)) return; // images and counters
+      var kids = Array.prototype.slice.call(el.children), before = kids.map(function (k) { return rectOf(k.getBoundingClientRect()); });
+      var box0 = rectOf(el.getBoundingClientRect());
+      var span = doc.createElement('span'), css = '';
+      for (var i = 0; i < p.length; i++) css += p[i] + ':' + p.getPropertyValue(p[i]) + ';';
+      span.style.cssText = css;
+      // A computed width on an in-flow inline box is already resolved; let text size itself.
+      if (p.display === 'inline') { span.style.width = 'auto'; span.style.height = 'auto'; }
+      span.style.animation = 'none';
+      if (el.__pseudoMotion && el.__pseudoMotion[which]) span.__motion = el.__pseudoMotion[which];
+      if (text) span.textContent = text;
+      span.setAttribute('data-layer', which === '::before' ? 'Before' : 'After');
+      var off = which === '::before' ? 'data-no-before' : 'data-no-after';
+      el.setAttribute(off, '');
+      if (which === '::before') el.insertBefore(span, el.firstChild); else el.appendChild(span);
+      var moved = kids.some(function (k, n) {
+        var r = rectOf(k.getBoundingClientRect());
+        return !near(r.x, before[n].x) || !near(r.y, before[n].y) || !near(r.w, before[n].w) || !near(r.h, before[n].h);
+      }) || !near(rectOf(el.getBoundingClientRect()).h, box0.h);
+      if (moved) { el.removeChild(span); el.removeAttribute(off); warn('A few decorative CSS details (::before / ::after) were skipped'); }
+    }
+
+    // --- visuals
+
+    function bytesFrom(img, w, h) {
+      return new Promise(function (res) {
+        var k = Math.min(1, 4096 / Math.max(w, h, 1)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { b ? b.arrayBuffer().then(function (a) { res(new Uint8Array(a)); }) : res(null); }, 'image/png');
+      });
+    }
+    /** Queue an image. Falls back to a grey box when it can't be read. */
+    function imageFill(src, mode, ready) {
+      var fill = { type: 'IMAGE', scaleMode: mode, bytes: null };
+      jobs.push(new Promise(function (res) {
+        var settled = false;
+        function fail() {
+          if (settled) return; settled = true;
+          // Many sites only let their own pages read an image. Figma can still fetch it by address.
+          if (/^https?:/.test(src)) fill.url = src;
+          else warn('Some images are separate files on your computer, so they are grey boxes. Ask for images to be embedded in the HTML');
+          res();
+        }
+        setTimeout(fail, 10000);
+        function use(img, w, h) {
+          if (!w || !h) return fail();
+          try { bytesFrom(img, w, h).then(function (b) { if (settled) return; if (!b) return fail(); settled = true; fill.bytes = b; res(); }, fail); } catch (e) { fail(); }
+        }
+        if (ready) return use(ready, ready.naturalWidth || ready.width, ready.naturalHeight || ready.height);
+        var im = new Image();
+        if (!/^data:/.test(src)) im.crossOrigin = 'anonymous';
+        im.onload = function () { use(im, im.naturalWidth || 512, im.naturalHeight || 512); };
+        im.onerror = fail;
+        im.src = src;
+      }));
+      return fill;
+    }
+    function scaleMode(fit) { return fit === 'contain' || fit === 'scale-down' ? 'FIT' : 'FILL'; }
+
+    function backgrounds(s, w, h) {
+      var fills = [], c = parseColor(s.backgroundColor);
+      if (c && c.a > 0) fills.push(solid(c));
+      if (s.backgroundImage && s.backgroundImage !== 'none') {
+        var sizes = splitTop(s.backgroundSize, ',');
+        splitTop(s.backgroundImage, ',').map(function (layer, i) {
+          var size = sizes[i % sizes.length], url = /^url\(["']?([\s\S]*?)["']?\)$/.exec(layer);
+          if (url) return imageFill(url[1], scaleMode(size));
+          if (/^repeating/.test(layer) || (/px/.test(size) && px(size) < w - 1)) {
+            warn('Repeating background patterns were skipped'); return null;
+          }
+          var g = parseGradient(layer, w, h);
+          if (!g) warn('One or more unusual gradients were skipped');
+          return g;
+        }).reverse().forEach(function (f) { if (f) fills.push(f); });
+      }
+      return fills;
+    }
+
+    function radii(s, w, h) {
+      var r = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map(function (k) {
+        var v = s['border' + k + 'Radius'].split(' ')[0];
+        return /%$/.test(v) ? px(v) / 100 * Math.min(w, h) : px(v);
+      });
+      var f = Math.min(1, w / Math.max(r[0] + r[1], r[2] + r[3], 0.01), h / Math.max(r[0] + r[3], r[1] + r[2], 0.01));
+      return r.map(function (v) { return round(v * f); });
+    }
+
+    function visuals(node, el, s) {
+      node.fills = s.webkitBackgroundClip === 'text' || s.backgroundClip === 'text' ? [] : backgrounds(s, node.w, node.h);
+      var sides = ['Top', 'Right', 'Bottom', 'Left'].map(function (k) {
+        var c = parseColor(s['border' + k + 'Color']), on = !/none|hidden/.test(s['border' + k + 'Style']);
+        return { w: on && c && c.a > 0 ? px(s['border' + k + 'Width']) : 0, c: c, style: s['border' + k + 'Style'] };
+      });
+      var top = sides.slice().sort(function (a, b) { return b.w - a.w; })[0];
+      if (top.w > 0) {
+        node.strokes = [solid(top.c)];
+        node.strokeWeights = sides.map(function (x) { return x.w; });
+        if (top.style === 'dashed') node.dash = [top.w * 3, top.w * 3];
+        if (top.style === 'dotted') node.dash = [top.w, top.w];
+      }
+      var r = radii(s, node.w, node.h);
+      if (r.some(Boolean)) node.radius = r;
+      var fx = parseShadows(s.boxShadow), blur = /blur\(([\d.]+)px\)/;
+      var m = blur.exec(s.filter || ''); if (m && +m[1]) fx.push({ type: 'LAYER_BLUR', blurType: 'NORMAL', radius: +m[1], visible: true });
+      var drop = /drop-shadow\((.*)\)/.exec(s.filter || ''); if (drop) fx = fx.concat(parseShadows(drop[1]));
+      m = blur.exec(s.backdropFilter || s.webkitBackdropFilter || '');
+      if (m && +m[1]) fx.push({ type: 'BACKGROUND_BLUR', blurType: 'NORMAL', radius: +m[1], visible: true });
+      if (fx.length) node.effects = fx;
+      if (+s.opacity < 1) node.opacity = +s.opacity;
+      if (/hidden|clip|auto|scroll/.test(s.overflowX + s.overflowY) && el !== doc.body) node.clip = true;
+      node.meta.visual = !!(node.fills.length || node.strokes || node.effects || node.opacity !== undefined);
+    }
+
+    // --- text
+
+    function textStyle(el) {
+      var s = cs(el), st = {
+        families: splitTop(s.fontFamily, ',').map(function (f) { return f.replace(/^["']|["']$/g, ''); }),
+        weight: +s.fontWeight || 400, italic: /italic|oblique/.test(s.fontStyle), size: px(s.fontSize),
+        spacing: s.letterSpacing === 'normal' ? 0 : px(s.letterSpacing),
+        textCase: s.textTransform === 'uppercase' ? 'UPPER' : s.textTransform === 'lowercase' ? 'LOWER' : s.textTransform === 'capitalize' ? 'TITLE' : 'ORIGINAL'
+      };
+      var fill = parseColor(s.webkitTextFillColor) || parseColor(s.color), clip = el;
+      st.fills = fill ? [solid(fill)] : [];
+      if (!fill || fill.a === 0) {
+        // Gradient text: the colour lives on a background clipped to the text.
+        while (clip && clip.nodeType === 1) {
+          var b = cs(clip);
+          if (b.webkitBackgroundClip === 'text' || b.backgroundClip === 'text') {
+            var r = clip.getBoundingClientRect(), bg = backgrounds(b, r.width, r.height);
+            if (bg.length) st.fills = bg;
+            break;
+          }
+          clip = clip.parentElement;
+        }
+      }
+      for (var p = el; p && p.nodeType === 1 && !st.deco; p = p.parentElement) {
+        var d = cs(p).textDecorationLine;
+        st.deco = /underline/.test(d) ? 'UNDERLINE' : /line-through/.test(d) ? 'STRIKETHROUGH' : '';
+        if (!/^inline$/.test(cs(p).display)) break;
+      }
+      return st;
+    }
+
+    /** Inline content with no box of its own can live inside one text layer. */
+    function plainInline(el, loose) {
+      var tag = el.tagName.toLowerCase();
+      if (tag === 'br') return true;
+      if (REPLACED.test(tag)) return false;
+      var s = cs(el);
+      if (s.display !== 'inline' || /absolute|fixed/.test(s.position) || el.__rot || el.__motion) return false;
+      if (!loose) {
+        var c = parseColor(s.backgroundColor);
+        var clipText = s.webkitBackgroundClip === 'text' || s.backgroundClip === 'text';
+        if (!clipText && ((c && c.a > 0) || s.backgroundImage !== 'none')) return false;
+        if (px(s.borderTopWidth) + px(s.borderBottomWidth) + px(s.borderLeftWidth) + px(s.borderRightWidth) + px(s.paddingLeft) + px(s.paddingRight) + px(s.marginLeft) + px(s.marginRight) > 0) return false;
+      }
+      return Array.prototype.every.call(el.children, function (k) { return plainInline(k, loose); });
+    }
+
+    function lineCount(rects) {
+      var list = rects.filter(function (r) { return r.width > 0.01 && r.height > 0; }).sort(function (a, b) { return a.top - b.top; }), n = 0, bottom = -Infinity;
+      list.forEach(function (r) { if (r.top + r.height / 2 > bottom) { n++; bottom = r.bottom; } else bottom = Math.max(bottom, Math.min(r.bottom, bottom + 1)); });
+      return n;
+    }
+
+    /** Build one text layer from a run of inline DOM nodes. */
+    function textRun(nodes, owner) {
+      var chars = '', segs = [], rects = [], os = cs(owner), pending = false;
+      (function walk(list, parent) {
+        list.forEach(function (nd) {
+          if (nd.nodeType === 1) {
+            if (nd.tagName === 'BR') { chars = chars.replace(/ $/, '') + '\n'; pending = false; if (segs.length) segs[segs.length - 1].end = chars.length; return; }
+            if (cs(nd).display === 'none' || SKIP.test(nd.tagName.toLowerCase())) return;
+            return walk(Array.prototype.slice.call(nd.childNodes), nd);
+          }
+          if (nd.nodeType !== 3 || !nd.data) return;
+          var ws = cs(parent).whiteSpace, t = nd.data;
+          if (/^pre|break-spaces/.test(ws) && ws !== 'pre-line') t = t.replace(/\r\n?/g, '\n');
+          else {
+            t = ws === 'pre-line' ? t.replace(/[ \t]*\n[ \t]*/g, '\n').replace(/[ \t]+/g, ' ') : t.replace(/[ \t\r\n\f]+/g, ' ');
+            if (!chars || /[ \n]$/.test(chars)) t = t.replace(/^ /, '');
+          }
+          if (!t) return;
+          var from = chars.length; chars += t;
+          segs.push({ start: from, end: chars.length, el: parent });
+          var rg = doc.createRange(); rg.selectNodeContents(nd);
+          rects = rects.concat(Array.prototype.slice.call(rg.getClientRects()));
+        });
+      })(nodes, owner);
+      var trimmed = /^pre/.test(os.whiteSpace) ? chars.replace(/\n$/, '') : chars.replace(/[ \n]+$/, '');
+      rects = rects.filter(function (r) { return r.width > 0.01; });
+      if (!trimmed.trim() || !rects.length) return null;
+      segs = segs.filter(function (g) { return g.start < trimmed.length; });
+      segs.forEach(function (g) { g.end = Math.min(g.end, trimmed.length); g.style = textStyle(g.el); delete g.el; });
+      // merge neighbours with identical styling
+      segs = segs.reduce(function (out, g) {
+        var p = out[out.length - 1];
+        if (p && JSON.stringify(p.style) === JSON.stringify(g.style)) p.end = g.end; else out.push(g);
+        return out;
+      }, []);
+      var u = union(rects.map(rectOf)), lines = Math.max(lineCount(rects), trimmed.split('\n').length);
+      var lh = os.lineHeight === 'normal' ? null : px(os.lineHeight);
+      var h = lh ? lines * lh : u.h;
+      var al = os.textAlign;
+      return {
+        type: 'text', name: '', x: u.x, y: u.y + u.h / 2 - h / 2, w: u.w, h: h, chars: trimmed, segs: segs, lines: lines,
+        lineHeight: lh, align: /center/.test(al) ? 'CENTER' : /right|end/.test(al) ? 'RIGHT' : al === 'justify' ? 'JUSTIFIED' : 'LEFT', meta: {}
+      };
+    }
+
+    // --- naming
+
+    var NAMES = { header: 'Header', nav: 'Navigation', main: 'Main', footer: 'Footer', section: 'Section', aside: 'Sidebar', article: 'Article', button: 'Button', a: 'Link', ul: 'List', ol: 'List', li: 'List item', form: 'Form', label: 'Label', table: 'Table', thead: 'Table head', tbody: 'Table body', tr: 'Table row', td: 'Cell', th: 'Header cell', input: 'Input', select: 'Select', textarea: 'Text area', img: 'Image', svg: 'Icon', hr: 'Divider', figure: 'Figure' };
+    function nameOf(el) {
+      var tag = el.tagName.toLowerCase(), own = el.getAttribute('data-layer') || el.getAttribute('aria-label') || (tag === 'img' && el.getAttribute('alt')) || el.id;
+      if (!own && el.classList.length) {
+        own = Array.prototype.filter.call(el.classList, function (c) { return /^[a-z][a-z-_]{2,}$/i.test(c) && !/^(flex|grid|block|inline|hidden|relative|absolute|fixed|sticky|container|w-|h-|p-|m-|bg-|text-|font-|border|rounded|shadow|items-|justify-|gap-|space-|overflow|min-|max-|mx-|my-|mt-|mb-|px-|py-|col-|row-|transition|cursor|css-)/.test(c); })[0];
+        if (own) own = own.replace(/[-_]+/g, ' ');
+      }
+      var base = own || NAMES[tag] || 'Frame';
+      base = base.charAt(0).toUpperCase() + base.slice(1);
+      if (tag === 'button') { var t = (el.textContent || '').replace(/\s+/g, ' ').trim(); if (t && t.length < 28) base = 'Button / ' + t; }
+      return base.slice(0, 60);
+    }
+
+    // --- svg
+
+    var SVG_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-miterlimit', 'fill-rule', 'clip-rule', 'opacity', 'fill-opacity', 'stroke-opacity', 'stop-color', 'stop-opacity', 'font-size', 'font-family', 'font-weight', 'text-anchor', 'letter-spacing'];
+    var COLOR_PROPS = { fill: 'fill-opacity', stroke: 'stroke-opacity', 'stop-color': 'stop-opacity' };
+    var SVGNS = 'http://www.w3.org/2000/svg';
+
+    function svgMarkup(svg, w, h) {
+      var copy = svg.cloneNode(true);
+      (function bake(src, dst) {
+        if (src.nodeType !== 1) return;
+        var s = cs(src);
+        if (s.display === 'none' && !/^(defs|symbol|lineargradient|radialgradient|stop|clippath|mask|pattern|style|title|desc|filter|marker)$/i.test(src.tagName)) { dst.setAttribute('display', 'none'); return; }
+        SVG_PROPS.forEach(function (p) {
+          if (/^(font|text-anchor|letter)/.test(p) && !/^(text|tspan)$/i.test(src.tagName)) return;
+          if (/^stop/.test(p) && !/^stop$/i.test(src.tagName)) return;
+          var v = s.getPropertyValue(p);
+          if (!v) return;
+          if (COLOR_PROPS[p] && v !== 'none' && !/^url/.test(v)) {
+            var c = parseColor(v); if (!c) return;
+            v = hex(c);
+            if (c.a < 1) { dst.setAttribute(COLOR_PROPS[p], c.a * (parseFloat(s.getPropertyValue(COLOR_PROPS[p])) || 1)); dst.__fade = true; }
+          }
+          if (/-opacity$/.test(p) && dst.__fade) return;
+          if (p === 'stroke-dasharray' && v !== 'none') v = v.replace(/px/g, '');
+          if (p === 'letter-spacing' && v === 'normal') return;
+          dst.setAttribute(p, v.replace(/px$/, ''));
+        });
+        dst.removeAttribute('style'); dst.removeAttribute('class');
+        for (var i = 0; i < src.childNodes.length; i++) bake(src.childNodes[i], dst.childNodes[i]);
+      })(svg, copy);
+
+      // <use> often points at a sprite elsewhere in the page: copy it in.
+      Array.prototype.slice.call(copy.querySelectorAll('use')).forEach(function (u) {
+        var id = (u.getAttribute('href') || u.getAttribute('xlink:href') || '').slice(1), target = id && doc.getElementById(id);
+        if (!target) return;
+        var g = doc.createElementNS(SVGNS, 'g'), x = px(u.getAttribute('x')), y = px(u.getAttribute('y')), tr = (u.getAttribute('transform') || '') + ' translate(' + x + ' ' + y + ')';
+        var vb = (target.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number), own = (copy.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+        if (vb.length === 4 && /symbol|svg/i.test(target.tagName)) {
+          var uw = px(u.getAttribute('width')) || own[2] || w, uh = px(u.getAttribute('height')) || own[3] || h, k = Math.min(uw / vb[2], uh / vb[3]);
+          tr += ' translate(' + (uw - vb[2] * k) / 2 + ' ' + (uh - vb[3] * k) / 2 + ') scale(' + k + ') translate(' + -vb[0] + ' ' + -vb[1] + ')';
+        }
+        ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'].forEach(function (p) { if (u.getAttribute(p)) g.setAttribute(p, u.getAttribute(p)); });
+        g.setAttribute('transform', tr.trim());
+        (/symbol|svg/i.test(target.tagName) ? Array.prototype.slice.call(target.childNodes) : [target]).forEach(function (c) { g.appendChild(c.cloneNode(true)); });
+        // Inherited colours inside the sprite resolve against the icon itself.
+        Array.prototype.forEach.call(g.querySelectorAll('[fill=currentColor],[stroke=currentColor]'), function (e) {
+          var cc = hex(parseColor(cs(svg).color) || { r: 0, g: 0, b: 0 });
+          if (e.getAttribute('fill') === 'currentColor') e.setAttribute('fill', cc);
+          if (e.getAttribute('stroke') === 'currentColor') e.setAttribute('stroke', cc);
+        });
+        u.parentNode.replaceChild(g, u);
+      });
+      Array.prototype.slice.call(copy.querySelectorAll('style,script,title,desc,animate,animateTransform,foreignObject')).forEach(function (n) { n.parentNode.removeChild(n); });
+      if (!copy.getAttribute('viewBox')) copy.setAttribute('viewBox', '0 0 ' + (px(svg.getAttribute('width')) || w) + ' ' + (px(svg.getAttribute('height')) || h));
+      copy.setAttribute('width', round(w)); copy.setAttribute('height', round(h));
+      copy.removeAttribute('opacity');
+      copy.setAttribute('xmlns', SVGNS);
+      return new XMLSerializer().serializeToString(copy);
+    }
+
+    // --- elements
+
+    function place(node, el, s) {
+      var m = node.meta;
+      m.grow = px(s.flexGrow) > 0;
+      m.z = s.zIndex === 'auto' ? 0 : +s.zIndex || 0;
+      m.positioned = s.position !== 'static';
+      var tw = typed(el, 'width'), th = typed(el, 'height'), par = el.parentElement, pd = par ? cs(par).display : 'block';
+      m.pxH = /px$/.test(tw); m.pxV = /px$/.test(th);
+      // A block in normal flow takes its parent's width; it never shrinks to its content.
+      var flowBlock = !/flex|grid/.test(pd) && /^(block|flex|grid|list-item|flow-root)$/.test(s.display) && s.float === 'none' && !node.absolute && !/absolute|fixed/.test(s.position) && el.tagName !== 'BUTTON';
+      m.stretch = flowBlock && tw === 'auto' && (s.maxWidth === 'none' || node.w < px(s.maxWidth) - 1);
+      m.fixH = (tw && tw !== 'auto' && !/content/.test(tw)) || flowBlock; m.fixV = m.pxV;
+      if (/absolute|fixed/.test(s.position)) {
+        node.absolute = true;
+        var auto = function (p) { return typed(el, p) === 'auto'; };
+        node.constraints = {
+          horizontal: !auto('left') && !auto('right') ? 'STRETCH' : auto('left') && !auto('right') ? 'MAX' : 'MIN',
+          vertical: !auto('top') && !auto('bottom') ? 'STRETCH' : auto('top') && !auto('bottom') ? 'MAX' : 'MIN'
+        };
+      }
+      if (el.__rot) node.rotation = el.__rot;
+      if (el.__motion) {
+        node.motion = el.__motion;
+        m.visual = true; // keeps the layer's own box: no merging, no borrowed padding
+        if (node.motion.w) m.pxH = m.fixH = true;
+        if (node.motion.h) m.pxV = m.fixV = true;
+      }
+      if (+s.opacity < 1 && node.opacity === undefined) node.opacity = +s.opacity;
+      return node;
+    }
+
+    function formText(el, s, node) {
+      var tag = el.tagName.toLowerCase(), type = (el.type || '').toLowerCase(), ph = false, t = '';
+      if (tag === 'select') t = el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : '';
+      else if (/checkbox|radio|range|color|file|image/.test(type)) {
+        if (s.appearance !== 'none' && !node.fills.length) {
+          var ac = parseColor(s.accentColor) || { r: 0.15, g: 0.39, b: 0.92, a: 1 };
+          node.fills = [solid(el.checked ? ac : { r: 1, g: 1, b: 1, a: 1 })];
+          node.strokes = [solid(el.checked ? ac : { r: 0.46, g: 0.46, b: 0.46, a: 1 })]; node.strokeWeights = [1, 1, 1, 1];
+          node.radius = type === 'radio' ? [99, 99, 99, 99] : [3, 3, 3, 3];
+        }
+        return null;
+      } else { t = type === 'password' ? '\u2022'.repeat((el.value || '').length) : el.value || ''; if (!t) { t = el.placeholder || ''; ph = true; } }
+      if (!t) return null;
+      var st = textStyle(el), area = tag === 'textarea';
+      if (ph) { var pc = parseColor(cs(el, '::placeholder').color); if (pc) st.fills = [solid(pc)]; }
+      var lh = s.lineHeight === 'normal' ? null : px(s.lineHeight), h = lh || st.size * 1.21;
+      var x = node.x + px(s.borderLeftWidth) + px(s.paddingLeft), w = node.w - px(s.borderLeftWidth) - px(s.paddingLeft) - px(s.paddingRight) - px(s.borderRightWidth);
+      var y = area ? node.y + px(s.borderTopWidth) + px(s.paddingTop) : node.y + (node.h - h) / 2;
+      return { type: 'text', name: '', x: x, y: y, w: w, h: h, chars: t, segs: [{ start: 0, end: t.length, style: st }], lines: 1, fixedWidth: true, lineHeight: lh, align: /center/.test(s.textAlign) ? 'CENTER' : /right|end/.test(s.textAlign) ? 'RIGHT' : 'LEFT', meta: { grow: !area } };
+    }
+
+    function visit(el) {
+      var old = shift;
+      if (cs(el).position === 'fixed') {
+        var b = el.getBoundingClientRect();
+        if (near(b.bottom, vh, 2) && b.height < vh - 2) shift = pageH - b.bottom;
+      }
+      try { return read(el); } finally { shift = old; }
+    }
+
+    function read(el) {
+      var tag = el.tagName.toLowerCase();
+      if (SKIP.test(tag)) return null;
+      var s = cs(el);
+      if (s.display === 'none' || s.contentVisibility === 'hidden') return null;
+      var r = rectOf(el.getBoundingClientRect());
+      var hidden = s.visibility !== 'visible';
+
+      if (tag === 'svg') {
+        if (hidden || r.w < 0.5 || r.h < 0.5) return null;
+        var icon = { type: 'svg', name: nameOf(el), x: r.x, y: r.y, w: r.w, h: r.h, svg: svgMarkup(el, r.w, r.h), meta: {} };
+        return place(icon, el, s);
+      }
+
+      var node = blankFrame(nameOf(el), r);
+      if (!hidden) visuals(node, el, s); else if (/hidden|clip|auto|scroll/.test(s.overflowX)) node.clip = true;
+
+      if (/^(img|canvas|video|iframe|object|embed)$/.test(tag)) {
+        if (hidden || r.w < 0.5 || r.h < 0.5) return null;
+        node.type = 'image';
+        if (tag === 'img') node.fills.push(el.complete && el.naturalWidth ? imageFill(el.currentSrc || el.src, scaleMode(s.objectFit), /^(data|blob):/.test(el.currentSrc || el.src) ? el : null) : imageFill(el.src || 'data:,', scaleMode(s.objectFit)));
+        else if (tag === 'canvas') node.fills.push(imageFill('', 'FILL', el));
+        else if (!node.fills.length) node.fills.push({ type: 'IMAGE', scaleMode: 'FILL', bytes: null });
+        return place(node, el, s);
+      }
+
+      var pad = {
+        t: px(s.borderTopWidth) + px(s.paddingTop), r: px(s.borderRightWidth) + px(s.paddingRight),
+        b: px(s.borderBottomWidth) + px(s.paddingBottom), l: px(s.borderLeftWidth) + px(s.paddingLeft)
+      };
+
+      if (/^(input|textarea|select)$/.test(tag)) {
+        if (el.type === 'hidden' || hidden) return null;
+        var ft = formText(el, s, node);
+        if (ft) arrange(node, tag === 'textarea' ? pad : { t: 0, b: 0, l: pad.l, r: pad.r }, [ft], { dir: tag === 'textarea' ? 'V' : 'H', align: 'center' });
+        node.meta.keep = true;
+        return place(node, el, s);
+      }
+
+      var flex = /flex/.test(s.display), grid = /grid/.test(s.display), flow = [], abs = [];
+      collect(el, flow, abs, el, flex || grid, hidden);
+
+      // Nothing to show: skip spacers and empty wrappers.
+      if (!flow.length && !abs.length && (!node.meta.visual || r.w < 0.5 || r.h < 0.5)) {
+        if (r.w < 0.5 || r.h < 0.5 || hidden) return null;
+        if (!node.meta.visual && !el.__motion) { node.spacer = true; return place(node, el, s); }
+      }
+
+      if (!flex && !grid) {
+        var edge = r.y + pad.t;
+        flow.forEach(function (f) { if (f.meta.run && near(f.y, edge, 2.5)) f.y = edge; edge = f.y + f.h; });
+      }
+      var only = flow.length === 1 && !abs.length ? flow[0] : null, block = !flex && !grid;
+      if (only && only.type === 'text' && only.meta.run) {
+        if (block) { // the text owns the full width of its block, so alignment and wrapping carry over
+          only.x = r.x + pad.l; only.w = Math.max(only.w, r.w - pad.l - pad.r);
+          var ch = r.h - pad.t - pad.b;
+          if (near(ch, only.h, 1.5)) only.y = r.y + pad.t;
+          if (!only.lineHeight && ch > only.h && only.lines === 1 && ch < only.h * 1.6) { only.y = r.y + pad.t; only.h = ch; }
+        }
+        var clamp = s.webkitLineClamp && s.webkitLineClamp !== 'none' ? +s.webkitLineClamp : 0;
+        if (clamp || (s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)) {
+          only.truncate = clamp || 1; only.lines = only.truncate; only.x = r.x + pad.l; only.w = r.w - pad.l - pad.r;
+          if (only.lineHeight) only.h = only.truncate * only.lineHeight; else only.h = Math.min(only.h, r.h);
+          only.y = r.y + pad.t; delete node.clip;
+        }
+        if (!node.meta.visual && !node.clip && !(pad.t + pad.r + pad.b + pad.l) && near(only.h, r.h, 2)) {
+          only.x = r.x; only.w = r.w; only.meta = {};
+          return place(only, el, s);
+        }
+      }
+
+      var laid = arrange(node, pad, flow, {
+        dir: flex ? (/column/.test(s.flexDirection) ? 'V' : 'H') : null, wrap: /^wrap/.test(s.flexWrap) && flex,
+        justify: flex ? s.justifyContent : grid ? s.justifyItems : '', align: flex || grid ? s.alignItems : '',
+        textAlign: block ? s.textAlign : '', center: tag === 'button' || (grid && /center/.test(s.placeItems + s.alignContent + s.justifyContent)),
+        grid: grid || /^table/.test(s.display)
+      });
+      if (!laid) node.children = flow;
+      if (laid && node.clip && flow.some(function (c) { return c.x + c.w > r.x + r.w + TOL || c.y + c.h > r.y + r.h + TOL; })) node.meta.keep = true;
+
+      // Absolute layers go back in at the right depth.
+      abs.forEach(function (a) {
+        if (a.meta.z < 0) { node.children.unshift(a); return; }
+        var at = node.children.length;
+        for (var i = 0; i < node.children.length; i++) {
+          var c = node.children[i];
+          if (c.meta.order > a.meta.order && c.meta.positioned && c.meta.z >= a.meta.z || c.meta.z > a.meta.z) { at = i; break; }
+        }
+        node.children.splice(at, 0, a);
+      });
+
+      place(node, el, s);
+      // A plain wrapper around a single same-sized layer adds nothing.
+      if (!node.meta.visual && !node.clip && !node.rotation && node.children.length === 1) {
+        var c = node.children[0];
+        if (!c.absolute && near(c.x, node.x) && near(c.y, node.y) && near(c.w, node.w) && near(c.h, node.h) && !(c.type === 'text')) {
+          var keep = node.meta; c.meta.grow = keep.grow; c.meta.z = keep.z; c.meta.positioned = keep.positioned || c.meta.positioned;
+          if (node.absolute) { c.absolute = true; c.constraints = node.constraints; }
+          return c;
+        }
+      }
+      return node;
+    }
+
+    var order = 0;
+    /** Gather an element's children: text runs, in-flow boxes, absolute boxes. */
+    function collect(el, flow, abs, owner, blockify, hidden) {
+      var run = [], prevAutoEnd = false, loose = false;
+      if (!blockify) {
+        var boxed = Array.prototype.some.call(el.children, function (c) { return !plainInline(c) && plainInline(c, true); });
+        if (boxed) {
+          var rg = doc.createRange(); rg.selectNodeContents(el);
+          // Highlighted words in a wrapping paragraph: keep one editable text layer.
+          if (Array.prototype.every.call(el.children, function (c) { return plainInline(c, true); }) && /\S/.test(ownText(el)) && lineCount(Array.prototype.slice.call(rg.getClientRects())) > 1) {
+            loose = true; warn('Highlights behind words inside paragraphs were dropped to keep the text editable');
+          }
+        }
+      }
+      function flush() {
+        if (run.length && !hidden) {
+          var t = textRun(run, el);
+          if (t) { t.meta.run = true; t.meta.order = order++; flow.push(t); }
+        }
+        run = [];
+      }
+      Array.prototype.forEach.call(el.childNodes, function (nd) {
+        if (nd.nodeType === 3) { run.push(nd); return; }
+        if (nd.nodeType !== 1) return;
+        var tag = nd.tagName.toLowerCase();
+        if (SKIP.test(tag)) return;
+        var s = cs(nd);
+        if (s.display === 'none') return;
+        if (!blockify && plainInline(nd, loose)) { run.push(nd); return; }
+        if (s.display === 'contents') { flush(); collect(nd, flow, abs, owner, blockify, hidden); return; }
+        // An unstyled inline wrapper around mixed content (a link with an icon): look through it.
+        if (s.display === 'inline' && !nd.__motion && !REPLACED.test(tag) && !px(s.paddingLeft) && !px(s.borderTopWidth) && !px(s.borderBottomWidth) && !((parseColor(s.backgroundColor) || { a: 0 }).a) && !/absolute|fixed/.test(s.position)) {
+          flush(); collect(nd, flow, abs, owner, false, hidden); return;
+        }
+        var out = /absolute|fixed/.test(s.position);
+        if (!out) flush();
+        var node = visit(nd);
+        if (!node) return;
+        node.meta.order = order++;
+        if (out) { abs.push(node); return; }
+        var v = blockify && /column/.test(cs(el).flexDirection);
+        node.meta.autoStart = blockify && (prevAutoEnd || typed(nd, v ? 'margin-top' : 'margin-left') === 'auto');
+        prevAutoEnd = typed(nd, v ? 'margin-bottom' : 'margin-right') === 'auto';
+        if (s.display === 'list-item' && s.listStyleType !== 'none') marker(nd, node, s);
+        if (node.spacer && !node.meta.grow) return; // invisible spacer: its size shows up as a gap
+        flow.push(node);
+      });
+      flush();
+    }
+    function ownText(el) { return Array.prototype.map.call(el.childNodes, function (n) { return n.nodeType === 3 ? n.data : ''; }).join(''); }
+
+    function marker(li, node, s) {
+      if (node.type !== 'frame' && node.type !== 'text') return;
+      var sibs = Array.prototype.filter.call(li.parentNode.children, function (c) { return c.tagName === 'LI'; });
+      var label = /decimal/.test(s.listStyleType) ? (sibs.indexOf(li) + 1) + '.' : /circle/.test(s.listStyleType) ? '\u25E6' : '\u2022';
+      var st = textStyle(li), mc = parseColor(cs(li, '::marker').color); if (mc) st.fills = [solid(mc)];
+      var lh = s.lineHeight === 'normal' ? st.size * 1.21 : px(s.lineHeight), w = st.size * 0.62 * label.length;
+      var t = { type: 'text', name: 'Marker', absolute: true, x: node.x - w - st.size * 0.4, y: node.y, w: w, h: lh, chars: label, segs: [{ start: 0, end: label.length, style: st }], lines: 1, lineHeight: lh, align: 'LEFT', meta: {} };
+      if (node.type === 'text') { // give the text a frame so the bullet has somewhere to live
+        var inner = Object.assign({}, node); inner.meta = {};
+        Object.keys(node).forEach(function (k) { if (!/^(x|y|w|h|meta)$/.test(k)) delete node[k]; });
+        node.type = 'frame'; node.name = 'List item'; node.fills = []; node.children = [];
+        arrange(node, { t: 0, r: 0, b: 0, l: 0 }, [inner], {});
+      }
+      node.children.push(t);
+    }
+
+    var pageH = vh;
+
+    /** Names the design already uses for its colours, e.g. --brand-green: #0b6b4b. */
+    function colorNames() {
+      var root = win.getComputedStyle(doc.documentElement), seen = {}, names = {};
+      (function read(rules) {
+        Array.prototype.forEach.call(rules || [], function (r) {
+          if (r.style && /(^|,)\s*(:root|html|:host|body)\b/.test(r.selectorText || '')) for (var i = 0; i < r.style.length; i++) if (/^--/.test(r.style[i])) seen[r.style[i]] = r.style.getPropertyValue(r.style[i]).trim();
+          if (r.cssRules) read(r.cssRules);
+        });
+      })([].concat.apply([], Array.prototype.map.call(doc.styleSheets, function (sh) { try { return Array.prototype.slice.call(sh.cssRules); } catch (e) { return []; } })));
+      Object.keys(seen).forEach(function (k) {
+        var v = root.getPropertyValue(k).trim() || seen[k], c = /^(#|rgb|hsl|okl|lab|lch|color|[a-z]+$)/i.test(v) ? parseColor(v) : null;
+        if (!c || c.a < 0.999) return;
+        var label = k.replace(/^--(color-|colour-|clr-|c-)?/, '').replace(/[-_]+/g, ' ').trim();
+        if (label && !names[hex(c)]) names[hex(c)] = label.charAt(0).toUpperCase() + label.slice(1);
+      });
+      return names;
+    }
+
+    function run(title, keepMotion) {
+      prepare(keepMotion);
+      var body = doc.body, hs = cs(doc.documentElement), w = win.innerWidth;
+      pageH = Math.max(doc.documentElement.scrollHeight, body.scrollHeight, 1);
+      var contentH = Math.max(body.getBoundingClientRect().bottom + px(cs(body).marginBottom), 0);
+      // Short designs shouldn't become a tall empty page.
+      if (contentH > 0 && contentH < vh && pageH <= vh && !doc.querySelector('[data-keep-height]')) pageH = Math.ceil(contentH);
+      var node = visit(body);
+      if (!node) node = blankFrame('Body', { x: 0, y: 0, w: w, h: 1 });
+      var root = blankFrame(title, { x: 0, y: 0, w: w, h: pageH });
+      var bodyBg = cs(body), bg = backgrounds(hs, w, pageH);
+      if (!bg.length) { bg = backgrounds(bodyBg, w, pageH); if (node.type === 'frame') { node.fills = []; node.meta.visual = !!(node.strokes || node.effects); } }
+      if (!bg.some(function (f) { return f.type === 'SOLID' && f.opacity === 1; })) bg.unshift(solid({ r: 1, g: 1, b: 1, a: 1 }));
+      root.fills = bg; root.clip = true; root.meta.visual = true;
+      if (!arrange(root, { t: 0, r: 0, b: 0, l: 0 }, [node], {})) root.children = [node];
+      // Merge the body into the page frame when it is only a layout holder.
+      if (node.type === 'frame' && node.layout && !node.meta.visual && !node.clip && near(node.x, 0) && near(node.y, 0) && near(node.w, w)) {
+        root.children = node.children; root.layout = node.layout;
+        if (!near(node.h, pageH)) root.layout.fitMain = root.layout.dir === 'V' ? false : root.layout.fitMain;
+      }
+      sizeTree(root, 'FIXED', root.layout && (root.layout.dir === 'V' ? root.layout.fitMain : root.layout.fitCross) ? 'HUG' : 'FIXED');
+      if (timeline && timeline.count) root.timeline = timeline;
+      root.colorNames = colorNames();
+      return Promise.all(jobs).then(function () { relative(root, 0, 0); return root; });
+    }
+
+    /** Page coordinates to parent coordinates; drop working data. */
+    function relative(n, ox, oy) {
+      var ax = n.x, ay = n.y;
+      n.x = round(ax - ox); n.y = round(ay - oy); n.w = round(n.w); n.h = round(n.h);
+      delete n.meta; delete n.spacer;
+      if (n.children) n.children.forEach(function (c) { relative(c, ax, ay); });
+    }
+
+    /** A lone SVG file: no page frame, just the drawing. */
+    function runSvg(title) {
+      var svg = doc.querySelector('svg');
+      if (!svg) throw new Error('No <svg> was found in this file.');
+      var vb = (svg.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+      var w = /%/.test(svg.getAttribute('width') || '') ? 0 : px(svg.getAttribute('width')), h = /%/.test(svg.getAttribute('height') || '') ? 0 : px(svg.getAttribute('height'));
+      if (!w && !h) { w = vb[2] || 300; h = vb[3] || 150; } else if (!w) w = vb[2] ? h * vb[2] / vb[3] : h; else if (!h) h = vb[2] ? w * vb[3] / vb[2] : w;
+      return Promise.resolve({ type: 'svg', name: title, x: 0, y: 0, w: w, h: h, sizeH: 'FIXED', sizeV: 'FIXED', svg: svgMarkup(svg, w, h) });
+    }
+
+    return { run: run, runSvg: runSvg };
+  }
+
+  return { create: create, parseColor: parseColor, parseGradient: parseGradient };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var files = [], current = null, pasting = false, busy = false, waiting = null;
+
+  // ---------- talking to Figma ----------
+  function send(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
+  function ask(msg) { return new Promise(function (res) { waiting = res; send(msg); }); }
+  window.addEventListener('message', function (e) {
+    var m = e.data && e.data.pluginMessage;
+    if (m && waiting) { var w = waiting; waiting = null; w(m); }
+  });
+
+  // ---------- list of designs ----------
+  function refresh() {
+    $('files').hidden = $('clear').hidden = !files.length;
+    $('none').hidden = !!files.length;
+    $('start').hidden = !!files.length || pasting;
+    $('paste').hidden = !pasting;
+    $('count').textContent = files.length > 1 ? files.length + ' designs' : 'Designs';
+    $('files').innerHTML = '';
+    files.forEach(function (f) {
+      var li = document.createElement('li'), open = document.createElement('button'), n = document.createElement('span'), s = document.createElement('span'), x = document.createElement('button');
+      li.className = f === current ? 'on' : '';
+      open.type = x.type = 'button';
+      open.className = 'open'; open.title = f.name; if (f === current) open.setAttribute('aria-current', 'true');
+      n.className = 'name'; n.textContent = f.name;
+      s.className = 'state' + (f.bad ? ' bad' : ''); s.textContent = f.state || (isSvg(f.text) ? '' : String(f.width || 390));
+      x.className = 'x'; x.textContent = '\u00d7'; x.setAttribute('aria-label', 'Remove ' + f.name); x.disabled = busy;
+      open.append(n, s); li.append(open, x); $('files').append(li);
+      open.onclick = function () { pasting = false; show(f); };
+      x.onclick = function () {
+        var at = files.indexOf(f); files.splice(at, 1);
+        if (f === current) show(files[at] || files[at - 1] || null); else refresh();
+      };
+    });
+    var svg = current && isSvg(current.text), w = current ? current.width || 390 : widthNow();
+    if (current && document.activeElement !== $('width')) $('width').value = w;
+    document.querySelectorAll('[name=w]').forEach(function (r) { r.checked = +r.value === w; r.disabled = svg || busy; });
+    $('width').disabled = svg || busy;
+    $('all').hidden = svg || files.every(function (f) { return isSvg(f.text) || (f.width || 390) === w; });
+    $('clear').disabled = busy;
+    $('go').disabled = busy || !files.length;
+    $('go').textContent = busy ? 'Converting\u2026' : files.length > 1 ? 'Convert ' + files.length + ' designs' : 'Convert to layers';
+  }
+  function status(lines) {
+    $('status').innerHTML = '';
+    lines.forEach(function (l) { var p = document.createElement('p'); p.textContent = l[1]; if (l[0]) p.className = l[0]; $('status').append(p); });
+  }
+  function addItems(list) {
+    if (!list.length) return;
+    files = files.concat(list); pasting = false; status([]); show(list[0]);
+    list.slice(1).forEach(function (f) { guess(f); });
+  }
+  function add(list) {
+    if (busy) return;
+    var ok = Array.prototype.filter.call(list, function (f) { return /\.(html?|svg)$/i.test(f.name); });
+    if (!ok.length) return status([['bad', 'Only .html and .svg files can be converted.']]);
+    Promise.all(ok.map(function (f) { return f.text().then(function (t) { return { name: f.name, text: t }; }); })).then(addItems);
+  }
+  function addCode(text) {
+    if (busy || !text.trim()) return;
+    var t = titleOf({ text: text }), name = t === 'Design' || t === 'SVG' ? 'Pasted ' + (t === 'SVG' ? 'SVG' : 'design') : t, n = 2, base = name;
+    while (files.some(function (f) { return f.name === name; })) name = base + ' ' + n++;
+    $('code').value = ''; $('addcode').disabled = true;
+    addItems([{ name: name, text: text }]);
+  }
+  document.querySelectorAll('.pick').forEach(function (b) { b.onclick = function () { $('file').click(); }; });
+  document.querySelectorAll('.topaste').forEach(function (b) { b.onclick = function () { pasting = true; refresh(); $('code').focus(); }; });
+  $('file').onchange = function () { add(this.files); this.value = ''; };
+  $('clear').onclick = function () { files = []; status([]); show(null); };
+  $('cancel').onclick = function () { pasting = false; refresh(); };
+  $('code').oninput = function () { $('addcode').disabled = !this.value.trim(); };
+  $('addcode').onclick = function () { addCode($('code').value); };
+  // Ctrl/Cmd+V anywhere in the window adds a design straight away.
+  document.addEventListener('paste', function (e) {
+    if (e.target.matches && e.target.matches('textarea, input[type=number]')) return;
+    if (e.clipboardData.files.length) return add(e.clipboardData.files);
+    var t = e.clipboardData.getData('text/plain');
+    if (/<[a-z!?]/i.test(t)) addCode(t);
+  });
+
+  var dragEnd;
+  function dragTarget(doc) { // also used on the preview, which swallows drags over it
+    doc.addEventListener('dragover', function (e) {
+      e.preventDefault(); document.body.classList.add('dragging');
+      clearTimeout(dragEnd); dragEnd = setTimeout(function () { document.body.classList.remove('dragging'); }, 200);
+    });
+    doc.addEventListener('drop', function (e) { e.preventDefault(); document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) add(e.dataTransfer.files); });
+  }
+  dragTarget(document);
+
+  // ---------- settings ----------
+  function widthNow() { return Math.min(4000, Math.max(200, +$('width').value || 390)); }
+  // Each design keeps its own width. New ones start as mobile, and switch to
+  // desktop by themselves if they clearly don't fit a phone.
+  function setWidth(v) { if (current) { current.width = v; current.chosen = true; current.state = ''; } show(current); }
+  function tooWide(doc, item) { return !item.chosen && (item.width || 390) === 390 && doc.documentElement.scrollWidth > 390 * 1.15; }
+  var queue = Promise.resolve();
+  function guess(item) {
+    if (isSvg(item.text)) return;
+    queue = queue.then(function () {
+      if (item.chosen || files.indexOf(item) < 0 || item === current) return null;
+      var box = $('probe');
+      return mount(item.text, 390, false, box).then(function (f) {
+        if (f.contentDocument && tooWide(f.contentDocument, item)) { item.width = 1440; refresh(); }
+        f.remove();
+      }, function () { box.innerHTML = ''; });
+    });
+  }
+  $('all').onclick = function () { var w = current.width || 390; files.forEach(function (f) { f.width = w; f.chosen = true; f.state = ''; }); refresh(); };
+  var typing;
+  document.querySelectorAll('[name=w]').forEach(function (r) { r.onchange = function () { $('width').value = r.value; setWidth(+r.value); }; });
+  $('width').oninput = function () {
+    var v = this.value; document.querySelectorAll('[name=w]').forEach(function (r) { r.checked = r.value === v; });
+    clearTimeout(typing); typing = setTimeout(function () { setWidth(widthNow()); }, 350);
+  };
+  $('scripts').onchange = function () { show(current); };
+  $('replay').onclick = function () { show(current); };
+  $('enable').onclick = function () { $('scripts').checked = true; show(current); };
+
+  // ---------- preview ----------
+  var turn = 0;
+  function show(item) {
+    var mine = ++turn, width = item ? item.width || 390 : 390, scripts = $('scripts').checked;
+    current = item; refresh();
+    $('need').hidden = true; $('screen').hidden = true; $('screen').innerHTML = ''; $('info').textContent = ''; $('replay').hidden = true;
+    if (!item) return;
+    $('info').textContent = 'Loading preview\u2026';
+    var svg = isSvg(item.text), w = width, h = viewHeight(width);
+    mount(svg ? svgSource(item.text) : item.text, width, scripts && !svg, $('screen'), function (f) {
+      // Size it before the content is ready so nothing jumps.
+      if (!svg) fit(f, w, h);
+      $('screen').hidden = false;
+      // The preview is for looking at: links must not navigate it away.
+      f.addEventListener('load', function () {
+        var d = f.contentDocument; if (!d) return;
+        d.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a')) e.preventDefault(); }, true);
+        d.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+        dragTarget(d);
+      });
+    }).then(function (f) {
+      if (mine !== turn) return;
+      var d = f.contentDocument, b = d && d.body;
+      if (!b) return blank(false);
+      if (svg) {
+        var el = d.querySelector('svg'), r;
+        if (!el) return blank(false);
+        el.style.display = 'block'; b.style.margin = 0; r = svgSize(el); w = r.w; h = r.h;
+        el.setAttribute('width', w); el.setAttribute('height', h); fit(f, w, h);
+      } else if (!(b.innerText || '').trim() && !b.querySelector('img,svg,canvas,video,input,button') && b.scrollHeight <= Math.max(h, 1) && !painted(d)) {
+        return blank(/<script/i.test(item.text) && !scripts);
+      }
+      if (!svg && tooWide(d, item)) { item.width = 1440; return show(item); }
+      var full = svg ? h : Math.max(d.documentElement.scrollHeight, h);
+      var moves = []; try { moves = d.getAnimations(); } catch (e) { /* older engine */ }
+      $('replay').hidden = svg || !(moves.length || /@keyframes|animate-|\.animate\(/.test(item.text));
+      $('info').textContent = Math.round(w) + ' \u00d7 ' + Math.round(full) + (full > h + 1 ? '  \u00b7  Scroll to see the rest' : '');
+    });
+  }
+  function painted(d) { return Array.prototype.some.call(d.body.querySelectorAll('*'), function (e) { var r = e.getBoundingClientRect(), s = d.defaultView.getComputedStyle(e); return r.width > 1 && r.height > 1 && (s.backgroundImage !== 'none' || !/, 0\)$|transparent/.test(s.backgroundColor)); }); }
+  function blank(needsJs) {
+    $('screen').hidden = true; $('info').textContent = ''; $('need').hidden = false; $('enable').hidden = !needsJs;
+    $('needTitle').textContent = needsJs ? 'This design needs JavaScript' : 'Nothing to preview';
+    $('needText').textContent = needsJs ? 'It draws itself with code, so it stays blank until you allow that. Only turn it on for designs you trust.' : 'No visible content was found in this design.';
+  }
+  function fit(f, w, h) {
+    var p = $('pane'), k = Math.min(p.clientWidth / w, p.clientHeight / h, w < 200 ? 4 : 1), s = $('screen').style;
+    f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = 'scale(' + k + ')';
+    s.width = w * k + 'px'; s.height = h * k + 'px';
+    s.left = (p.clientWidth - w * k) / 2 + 'px'; s.top = (p.clientHeight - h * k) / 2 + 'px';
+  }
+
+  // ---------- rendering ----------
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var within = function (p, ms) { return Promise.race([p, wait(ms)]); };
+
+  // Storage is blocked inside plugin windows; give scripted designs a stand-in.
+  var SHIM = '<script>(function(){function S(){var d={};return{getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{Object.defineProperty(window,n,{value:S(),configurable:true})}catch(e){}})})()<\/script>';
+  var HELP = '<style>[data-no-before]::before,[data-no-after]::after{content:none!important;display:none!important}*{transition:none!important;caret-color:transparent!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}</style>';
+
+  // Holds CSS animations at their start so none finish before they are read.
+  var FREEZE = '<style>*,::before,::after{animation-play-state:paused!important}</style>';
+
+  function viewHeight(width) { return width < 600 ? 844 : width < 1100 ? 1024 : 900; }
+
+  /** Render a design in a frame. Conversion uses a hidden one, the preview a visible one. */
+  function mount(html, width, scripts, host, ready, freeze) {
+    var f = document.createElement('iframe');
+    if (!host) { var old = $('stage'); if (old) old.remove(); f.id = 'stage'; } else f.title = 'Preview';
+    f.setAttribute('sandbox', 'allow-same-origin' + (scripts ? ' allow-scripts' : ''));
+    f.style.width = width + 'px';
+    f.style.height = viewHeight(width) + 'px';
+    var head = (scripts ? SHIM : '') + HELP + (freeze ? FREEZE : '');
+    // Keep the doctype first, otherwise the browser switches to quirks mode.
+    var m = /<head[^>]*>/i.exec(html) || /<html[^>]*>/i.exec(html) || /<!doctype[^>]*>/i.exec(html);
+    f.srcdoc = m ? html.slice(0, m.index + m[0].length) + head + html.slice(m.index + m[0].length) : '<!doctype html>' + head + html;
+    var loaded = new Promise(function (r) { f.onload = r; });
+    (host || document.body).appendChild(f);
+    if (ready) ready(f);
+    return within(loaded, 20000).then(function () {
+      var d = f.contentDocument;
+      if (!d) return null; // removed while loading
+      Array.prototype.forEach.call(d.images, function (i) { i.loading = 'eager'; });
+      return within(Promise.all([d.fonts ? d.fonts.ready : null].concat(Array.prototype.map.call(d.images, function (i) { return i.complete ? null : new Promise(function (r) { i.onload = i.onerror = r; }); }))), 8000);
+    }).then(function () { return scripts ? settle(f) : wait(60); }).then(function () { return f; });
+  }
+  /** Scripted pages keep drawing after load: wait until the page stops changing. */
+  function settle(f) {
+    var last = -1, calm = 0, tries = 0;
+    return (function again() {
+      return wait(250).then(function () {
+        var n = f.contentDocument && f.contentDocument.body ? f.contentDocument.body.innerHTML.length : 0;
+        if (!f.isConnected) return null;
+        calm = n === last ? calm + 1 : 0; last = n;
+        return calm >= 3 || ++tries > 40 ? null : again();
+      });
+    })();
+  }
+
+  function isSvg(text) { return /^\s*(<\?xml[\s\S]*?\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(text); }
+  function svgSource(text) { return text.replace(/^[\s\S]*?(?=<svg[\s>])/i, ''); }
+  function svgSize(el) {
+    var num = function (a) { var v = el.getAttribute(a) || ''; return /%/.test(v) ? 0 : parseFloat(v) || 0; }, vb = (el.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number), w = num('width'), h = num('height');
+    if (!w && !h) { w = vb[2] || 300; h = vb[3] || 150; } else if (!w) w = vb[2] ? h * vb[2] / vb[3] : h; else if (!h) h = vb[2] ? w * vb[3] / vb[2] : w;
+    return { w: w, h: h };
+  }
+  function titleOf(item) {
+    var t = /<title[^>]*>([^<]+)</i.exec(item.text);
+    return item.name ? item.name.replace(/\.\w+$/, '') : t ? t[1].trim() : isSvg(item.text) ? 'SVG' : 'Design';
+  }
+
+  function convert(item, width, scripts, motion, warn) {
+    var svg = isSvg(item.text), src = svg ? svgSource(item.text) : item.text;
+    return mount(src, width, scripts && !svg, null, null, motion && !svg).then(function (f) {
+      var ex = Extractor.create(f.contentWindow, warn);
+      return svg ? ex.runSvg(titleOf(item)) : ex.run(titleOf(item), motion);
+    }).then(function (tree) {
+      $('stage').remove();
+      if (tree.type === 'frame' && !hasContent(tree, true)) {
+        throw new Error(/<script/i.test(item.text) && !scripts ? 'This design is drawn by JavaScript. Turn on "Run the design’s JavaScript" and try again.' : 'Nothing visible was found in this file.');
+      }
+      return tree;
+    });
+  }
+  function hasContent(n, top) { return (!top && (n.type !== 'frame' || (n.fills && n.fills.length) || n.strokes)) || (n.children || []).some(function (c) { return hasContent(c); }); }
+
+  $('go').onclick = function () {
+    var list = files.slice(), warnings = {}, layers = 0, done = 0, errors = [];
+    var scripts = $('scripts').checked, motion = $('motion').checked, moving = 0;
+    busy = true; status([]); refresh(); send({ type: 'start' });
+    queue.then(function () { return list; }).then(function (l) { return l.reduce(function (p, item) {
+      return p.then(function () {
+        item.state = 'Converting…'; item.bad = false; refresh();
+        return convert(item, item.width || 390, scripts, motion, function (w) { warnings[w] = 1; })
+          .then(function (tree) { return ask({ type: 'build', tree: tree }); })
+          .then(function (r) { if (r.type === 'failed') throw new Error(r.message); layers += r.layers; moving += r.animated || 0; done++; item.state = r.layers + ' layers'; })
+          .catch(function (e) { if ($('stage')) $('stage').remove(); item.state = 'Failed'; item.bad = true; errors.push((item.name ? item.name + ': ' : '') + e.message); });
+      });
+    }, Promise.resolve()); }).then(function () { return ask({ type: 'finish', styles: $('styles').checked }); }).then(function (r) {
+      busy = false; refresh();
+      var out = errors.map(function (e) { return ['bad', e]; });
+      if (done) out.push(['', 'Added ' + (done > 1 ? done + ' screens, ' : '') + layers + ' layers.']);
+      if (moving) out.push(['', moving + (moving > 1 ? ' layers have' : ' layer has') + ' animation. Switch the toolbar to Motion to play ' + (moving > 1 ? 'them' : 'it') + '.']);
+      var md = r.made || { colors: 0, texts: 0 }, some = function (n, w) { return n + ' ' + w + (n > 1 ? ' styles' : ' style'); };
+      if (md.colors || md.texts) out.push(['', 'Created ' + [md.colors && some(md.colors, 'colour'), md.texts && some(md.texts, 'text')].filter(Boolean).join(' and ') + '.']);
+      if (r.fonts.length) out.push(['note', 'Fonts not in Figma were swapped: ' + r.fonts.join(', ') + '.']);
+      Object.keys(warnings).concat(r.problems).forEach(function (w) { out.push(['note', w + '.']); });
+      status(out);
+    });
+  };
+  refresh();
+})();
+</script>
+</body>
+</html>

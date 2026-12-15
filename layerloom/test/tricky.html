@@ -1,0 +1,32 @@
+<!doctype html><html><head><title>Tricky</title><style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 Inter,sans-serif;color:#222;background:#fff}
+@keyframes in{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.hero{position:relative;height:220px;display:flex;flex-direction:column;justify-content:flex-end;padding:24px;color:#fff;animation:in 2s 1s both}
+.hero .bg{position:absolute;inset:0;background:linear-gradient(to top right,#1b1464,#e0218a)}.hero .txt{position:relative;z-index:1}.hero h1{margin:0;font-size:30px;line-height:1.15}
+.wrap{max-width:340px;margin:0 auto;padding:20px 0}
+.link{color:#1b1464;font-weight:600}.link svg{vertical-align:middle;margin-left:6px}
+code{background:#f0f0f5;padding:1px 5px;border-radius:4px;font:13px "Roboto Mono",monospace}
+.msg{display:block;width:fit-content;max-width:240px;padding:10px 14px;border-radius:16px;background:#eee;margin:8px 0}.msg.me{margin-left:auto;background:#1b1464;color:#fff}
+.bento{display:grid;grid-template-columns:1fr 1fr;gap:10px}.bento div{background:#f4eefc;border-radius:12px;padding:12px;min-height:60px}.bento .tall{grid-row:span 2;background:#1b1464;color:#fff}
+.note{border-left:4px solid #e0218a;padding:8px 12px;margin:16px 0;background:#fdf1f7}
+.scroll{display:flex;gap:10px;overflow-x:auto;margin:16px 0}.scroll div{flex:0 0 150px;height:70px;border-radius:10px;background:#ffd9a0}
+.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rev{display:flex;flex-direction:row-reverse;justify-content:space-between}
+textarea{width:100%;height:70px;font:inherit;padding:8px;border:1px solid #bbb;border-radius:8px;display:block}
+.btn{display:inline-block;background:#e0218a;color:#fff;border-radius:8px;padding:8px 16px;margin-right:8px;font-weight:600}
+.chev{display:inline-block;width:24px;height:24px;transform:rotate(90deg)}
+.pill{position:absolute;top:14px;right:14px;background:rgba(255,255,255,.25);border-radius:99px;padding:2px 10px;font-size:12px}
+img{display:block;width:100%;height:80px;object-fit:cover;border-radius:10px;margin-top:12px}
+</style></head><body>
+<div class="hero"><div class="bg"></div><span class="pill">New</span><div class="txt"><h1>Plan a trip together</h1><p style="margin:6px 0 0">Split costs and keep it fair</p></div></div>
+<div class="wrap"><p style="margin-top:0">Use the <code>invite</code> link to add friends. They can join from any phone without an account.</p>
+<a class="link">See how it works<svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8h9M8 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
+<div class="msg">Are we still on for Friday?</div><div class="msg me">Yes, I booked the bus</div>
+<div class="bento"><div class="tall">Lagos to Ibadan</div><div>2 hours</div><div>4 seats</div></div>
+<div class="note">Bring your ID card.</div>
+<div class="scroll"><div></div><div></div><div></div></div>
+<p class="one">A very long single line that has to be cut off with dots at the end</p>
+<div class="rev"><span>First</span><span>Second</span></div>
+<textarea placeholder="Add a note"></textarea>
+<p><span class="btn">Join</span><span class="btn">Share</span><span class="chev"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="#222" stroke-width="2"/></svg></span></p>
+<img alt="Sunset" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='120'%3E%3Crect width='300' height='120' fill='%23ff9a56'/%3E%3Ccircle cx='150' cy='90' r='50' fill='%23ffe08a'/%3E%3C/svg%3E">
+</div></body></html>
