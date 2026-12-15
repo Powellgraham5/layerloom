@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --bg: var(--figma-color-bg, #fff); --bg2: var(--figma-color-bg-secondary, #f5f5f5); --text: var(--figma-color-text, #1e1e1e); --muted: var(--figma-color-text-secondary, #666); --line: var(--figma-color-border, #e2e2e2); --accent: var(--figma-color-bg-brand, #0d99ff); --on-accent: var(--figma-color-text-onbrand, #fff); --danger: var(--figma-color-text-danger, #c4290a); --picked: var(--figma-color-bg-selected, #e5f4ff); }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; grid-template-columns: 288px 1fr; background: var(--bg); color: var(--text); font: 12px/1.45 Inter, system-ui, sans-serif; overflow: hidden; }
+  [hidden] { display: none !important; }
+
+  /* left: files and settings */
+  .side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .part { padding: 12px 16px; }
+  .part + .part { border-top: 1px solid var(--line); }
+  .title { display: flex; align-items: center; justify-content: space-between; min-height: 26px; font-weight: 600; }
+  .list { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 12px; }
+  .files { list-style: none; margin: 6px -8px 0; padding: 0; flex: 1; min-height: 0; overflow: auto; }
+  .files li { display: flex; align-items: center; border-radius: 6px; }
+  .files li:hover { background: var(--bg2); }
+  .files li.on { background: var(--picked); }
+  .files .open { flex: 1; min-width: 0; display: flex; gap: 8px; padding: 7px 8px; text-align: left; background: none; }
+  .files .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { color: var(--muted); white-space: nowrap; }
+  .bad { color: var(--danger); }
+  .note { color: var(--muted); }
+  .none { color: var(--muted); margin: 6px 0 0; flex: 1; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .row button { flex: 1; border: 1px solid var(--line); }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { padding: 0 0 8px; font-weight: 600; }
+  .sizes { display: flex; gap: 8px; }
+  .seg { flex: 1; display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg label { flex: 1; padding: 5px 0; text-align: center; cursor: pointer; }
+  .seg label + label { border-left: 1px solid var(--line); }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(:checked) { background: var(--bg2); font-weight: 600; }
+  .seg label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  input[type=number] { width: 60px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+  #all { margin: 6px -8px -4px; color: var(--muted); }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+  .check input { margin: 2px 0 0; accent-color: var(--accent); }
+  small { display: block; color: var(--muted); font-size: 11px; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 5px 8px; cursor: pointer; }
+  button:hover { background: var(--bg2); }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .x { padding: 4px 8px; color: var(--muted); }
+  .x:hover { color: var(--text); background: none; }
+  .primary, .primary:hover { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  #go { width: 100%; padding: 9px; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { max-height: 110px; overflow: auto; }
+  #status:empty { display: none; }
+  #status p { margin: 0 0 6px; overflow-wrap: anywhere; }
+
+  /* right: preview */
+  .view { position: relative; min-width: 0; min-height: 0; background: var(--bg2); display: flex; flex-direction: column; }
+  .pane { flex: 1; min-height: 0; position: relative; margin: 20px 20px 0; }
+  .screen { position: absolute; overflow: hidden; background: #fff; border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,.16); }
+  .screen iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; }
+  .info { height: 40px; gap: 8px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; }
+  .msg p { margin: 0; max-width: 300px; }
+  .msg .big { font-size: 15px; font-weight: 600; }
+  .msg .row { margin-top: 0; }
+  .msg .row button { padding: 8px 14px; white-space: nowrap; }
+  #start { inset: 20px; border: 1px dashed var(--line); border-radius: 8px; }
+  #need { background: var(--bg2); }
+  #paste { align-items: stretch; background: var(--bg2); padding: 20px; gap: 10px; text-align: left; }
+  #paste label { font-weight: 600; }
+  textarea { flex: 1; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 8px; resize: none; background: var(--bg); color: inherit; font: 11px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; }
+  #paste .row { justify-content: flex-end; margin: 0; }
+  #paste .row button { flex: none; padding: 7px 14px; }
+  #drop { position: fixed; inset: 8px; z-index: 5; display: none; align-items: center; justify-content: center; border: 2px solid var(--accent); border-radius: 8px; background: var(--bg); font-size: 15px; font-weight: 600; opacity: .94; pointer-events: none; }
+  .dragging #drop { display: flex; }
+  #stage, #probe { position: fixed; left: -20000px; top: 0; border: 0; }
+</style>
+</head>
+<body>
+  <section class="side">
+    <div class="part list">
+      <div class="title"><span id="count">Designs</span><button id="clear" type="button" hidden>Remove all</button></div>
+      <p class="none" id="none">Nothing added yet.</p>
+      <ul class="files" id="files" hidden></ul>
+      <div class="row"><button class="pick" type="button">Add files</button><button class="topaste" type="button">Paste code</button></div>
+      <input id="file" type="file" accept=".html,.htm,.svg,.zip,.png,.jpg,.jpeg,.gif,.webp,.css,.js" multiple hidden>
+    </div>
+    <div class="part">
+      <fieldset>
+        <legend id="widthLabel">Screen width</legend>
+        <div class="sizes">
+          <div class="seg">
+            <label><input type="radio" name="w" value="390" checked>Mobile</label>
+            <label><input type="radio" name="w" value="768">Tablet</label>
+            <label><input type="radio" name="w" value="1440">Desktop</label>
+          </div>
+          <input id="width" type="number" min="200" max="4000" value="390" aria-label="Width in pixels">
+        </div>
+        <button id="all" type="button" hidden>Use this width for every design</button>
+      </fieldset>
+      <label class="check"><input id="scripts" type="checkbox"><span>Run the design's JavaScript<small>For React designs and others you trust.</small></span></label>
+      <label class="check"><input id="motion" type="checkbox" checked><span>Bring in animations<small>As keyframes in Figma Motion.</small></span></label>
+      <label class="check"><input id="styles" type="checkbox" checked><span>Create styles<small>For colours and text used more than once.</small></span></label>
+    </div>
+    <div class="part">
+      <div id="status" role="status"></div>
+      <button id="go" class="primary" type="button" disabled>Convert to layers</button>
+    </div>
+  </section>
+
+  <section class="view" aria-label="Preview">
+    <div class="pane" id="pane"><div class="screen" id="screen" hidden></div></div>
+    <div class="info"><span id="info"></span><button id="replay" type="button" hidden>Replay animation</button></div>
+    <div class="msg" id="start">
+      <p class="big">Drop HTML, SVG or .zip files here</p>
+      <p class="note">You'll see a preview before anything is added to your Figma file. You can add several screens at once.</p>
+      <div class="row"><button class="pick primary" type="button">Choose files</button><button class="topaste" type="button">Paste code</button></div>
+    </div>
+    <div class="msg" id="need" hidden>
+      <p class="big" id="needTitle"></p><p class="note" id="needText"></p>
+      <button id="enable" class="primary" type="button" style="padding:8px 14px">Turn on JavaScript</button>
+    </div>
+    <div class="msg" id="paste" hidden>
+      <label for="code">HTML or SVG code</label>
+      <textarea id="code" spellcheck="false"></textarea>
+      <div class="row"><button id="cancel" type="button">Cancel</button><button id="addcode" class="primary" type="button" disabled>Add design</button></div>
+    </div>
+  </section>
+  <div id="drop">Drop to add</div>
+  <div id="probe" aria-hidden="true"></div>
+<script>/*__EXTRACT__*/</script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var files = [], pool = new Map(), current = null, pasting = false, busy = false, waiting = null;
+
+  // ---------- talking to Figma ----------
+  function send(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
+  function ask(msg) { return new Promise(function (res) { waiting = res; send(msg); }); }
+  window.addEventListener('message', function (e) {
+    var m = e.data && e.data.pluginMessage;
+    if (m && waiting) { var w = waiting; waiting = null; w(m); }
+  });
+
+  // ---------- list of designs ----------
+  function refresh() {
+    $('files').hidden = $('clear').hidden = !files.length;
+    $('none').hidden = !!files.length;
+    $('start').hidden = !!files.length || pasting;
+    $('paste').hidden = !pasting;
+    $('count').textContent = files.length > 1 ? files.length + ' designs' : 'Designs';
+    $('files').innerHTML = '';
+    files.forEach(function (f) {
+      var li = document.createElement('li'), open = document.createElement('button'), n = document.createElement('span'), s = document.createElement('span'), x = document.createElement('button');
+      li.className = f === current ? 'on' : '';
+      open.type = x.type = 'button';
+      open.className = 'open'; open.title = f.name; if (f === current) open.setAttribute('aria-current', 'true');
+      n.className = 'name'; n.textContent = f.name;
+      s.className = 'state' + (f.bad ? ' bad' : ''); s.textContent = f.state || (isSvg(f.text) ? '' : String(f.width || 390));
+      x.className = 'x'; x.textContent = '\u00d7'; x.setAttribute('aria-label', 'Remove ' + f.name); x.disabled = busy;
+      open.append(n, s); li.append(open, x); $('files').append(li);
+      open.onclick = function () { pasting = false; show(f); };
+      x.onclick = function () {
+        var at = files.indexOf(f); files.splice(at, 1);
+        if (f === current) show(files[at] || files[at - 1] || null); else refresh();
+      };
+    });
+    var svg = current && isSvg(current.text), w = current ? current.width || 390 : widthNow();
+    if (current && document.activeElement !== $('width')) $('width').value = w;
+    document.querySelectorAll('[name=w]').forEach(function (r) { r.checked = +r.value === w; r.disabled = svg || busy; });
+    $('width').disabled = svg || busy;
+    $('all').hidden = svg || files.every(function (f) { return isSvg(f.text) || (f.width || 390) === w; });
+    $('clear').disabled = busy;
+    $('go').disabled = busy || !files.length;
+    $('go').textContent = busy ? 'Converting\u2026' : files.length > 1 ? 'Convert ' + files.length + ' designs' : 'Convert to layers';
+  }
+  function status(lines) {
+    $('status').innerHTML = '';
+    lines.forEach(function (l) { var p = document.createElement('p'); p.textContent = l[1]; if (l[0]) p.className = l[0]; $('status').append(p); });
+  }
+  function addItems(list) {
+    if (!list.length) return;
+    list.forEach(function (f) { var w = isSvg(f.text) ? 0 : ready(f).width; if (w) { f.width = w; f.chosen = true; } });
+    files = files.concat(list); pasting = false; status([]); show(list[0]);
+    list.slice(1).forEach(function (f) { guess(f); });
+  }
+  /** Designs go in the list; anything else dropped with them is kept for pages that use it. */
+  function add(list) {
+    if (busy) return;
+    var designs = [], extra = 0;
+    function take(name, bytes, files) {
+      if (/\.(html?|svg)$/i.test(name) && !(files && /(^|\/)(assets|vendor|images|img|icons|fonts)\//i.test(name))) designs.push({ name: name.split('/').pop(), path: name, text: new TextDecoder().decode(bytes), files: files });
+      else if (!files) { pool.set(name, bytes); extra++; }
+    }
+    Promise.all(Array.prototype.map.call(list, function (f) {
+      return f.arrayBuffer().then(function (b) {
+        if (!/\.zip$/i.test(f.name)) return take(f.name, new Uint8Array(b));
+        return Design.unzip(b).then(function (all) {
+          var map = new Map(); all.forEach(function (x) { map.set(x.path, x.bytes); });
+          all.forEach(function (x) { take(x.path, x.bytes, map); });
+        });
+      });
+    })).then(function () {
+      if (designs.length) return addItems(designs);
+      if (extra && files.length) { status([]); return show(current); }
+      status([['bad', extra ? 'Add the .html file that uses ' + (extra > 1 ? 'these files' : 'this file') + ' as well.' : 'No HTML or SVG designs were found.']]);
+    }).catch(function (e) { status([['bad', e.message]]); });
+  }
+  /** The page with its separate files put back in. */
+  function ready(item) { return Design.prepare(item.text, item.path || item.name || '', item.files && item.files.size ? new Map(Array.from(pool).concat(Array.from(item.files))) : pool); }
+  function needsJs(item) { return /<x-dc[\s>]/i.test(item.text); }
+  function addCode(text) {
+    if (busy || !text.trim()) return;
+    var t = titleOf({ text: text }), name = t === 'Design' || t === 'SVG' ? 'Pasted ' + (t === 'SVG' ? 'SVG' : 'design') : t, n = 2, base = name;
+    while (files.some(function (f) { return f.name === name; })) name = base + ' ' + n++;
+    $('code').value = ''; $('addcode').disabled = true;
+    addItems([{ name: name, text: text }]);
+  }
+  document.querySelectorAll('.pick').forEach(function (b) { b.onclick = function () { $('file').click(); }; });
+  document.querySelectorAll('.topaste').forEach(function (b) { b.onclick = function () { pasting = true; refresh(); $('code').focus(); }; });
+  $('file').onchange = function () { add(this.files); this.value = ''; };
+  $('clear').onclick = function () { files = []; pool = new Map(); status([]); show(null); };
+  $('cancel').onclick = function () { pasting = false; refresh(); };
+  $('code').oninput = function () { $('addcode').disabled = !this.value.trim(); };
+  $('addcode').onclick = function () { addCode($('code').value); };
+  // Ctrl/Cmd+V anywhere in the window adds a design straight away.
+  document.addEventListener('paste', function (e) {
+    if (e.target.matches && e.target.matches('textarea, input[type=number]')) return;
+    if (e.clipboardData.files.length) return add(e.clipboardData.files);
+    var t = e.clipboardData.getData('text/plain');
+    if (/<[a-z!?]/i.test(t)) addCode(t);
+  });
+
+  var dragEnd;
+  function dragTarget(doc) { // also used on the preview, which swallows drags over it
+    doc.addEventListener('dragover', function (e) {
+      e.preventDefault(); document.body.classList.add('dragging');
+      clearTimeout(dragEnd); dragEnd = setTimeout(function () { document.body.classList.remove('dragging'); }, 200);
+    });
+    doc.addEventListener('drop', function (e) { e.preventDefault(); document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) add(e.dataTransfer.files); });
+  }
+  dragTarget(document);
+
+  // ---------- settings ----------
+  function widthNow() { return Math.min(4000, Math.max(200, +$('width').value || 390)); }
+  // Each design keeps its own width. New ones start as mobile, and switch to
+  // desktop by themselves if they clearly don't fit a phone.
+  function setWidth(v) { if (current) { current.width = v; current.chosen = true; current.state = ''; } show(current); }
+  function tooWide(doc, item) { return !item.chosen && (item.width || 390) === 390 && doc.documentElement.scrollWidth > 390 * 1.15; }
+  var queue = Promise.resolve();
+  function guess(item) {
+    if (isSvg(item.text)) return;
+    queue = queue.then(function () {
+      if (item.chosen || needsJs(item) || files.indexOf(item) < 0 || item === current) return null;
+      var box = $('probe');
+      return mount(ready(item).html, 390, false, box).then(function (f) {
+        if (f.contentDocument && tooWide(f.contentDocument, item)) { item.width = 1440; refresh(); }
+        f.remove();
+      }, function () { box.innerHTML = ''; });
+    });
+  }
+  $('all').onclick = function () { var w = current.width || 390; files.forEach(function (f) { f.width = w; f.chosen = true; f.state = ''; }); refresh(); };
+  var typing;
+  document.querySelectorAll('[name=w]').forEach(function (r) { r.onchange = function () { $('width').value = r.value; setWidth(+r.value); }; });
+  $('width').oninput = function () {
+    var v = this.value; document.querySelectorAll('[name=w]').forEach(function (r) { r.checked = r.value === v; });
+    clearTimeout(typing); typing = setTimeout(function () { setWidth(widthNow()); }, 350);
+  };
+  $('scripts').onchange = function () { show(current); };
+  $('replay').onclick = function () { show(current); };
+  $('enable').onclick = function () { $('scripts').checked = true; show(current); };
+
+  // ---------- preview ----------
+  var turn = 0;
+  function show(item) {
+    var mine = ++turn, width = item ? item.width || 390 : 390, scripts = $('scripts').checked;
+    current = item; refresh();
+    $('need').hidden = true; $('screen').hidden = true; $('screen').innerHTML = ''; $('info').textContent = ''; $('replay').hidden = true;
+    if (!item) return;
+    $('info').textContent = 'Loading preview\u2026';
+    var svg = isSvg(item.text), w = width, h = viewHeight(width);
+    if (!svg && needsJs(item) && !scripts) return blank(true);
+    var page = svg ? null : ready(item);
+    mount(svg ? svgSource(item.text) : page.html, width, scripts && !svg, $('screen'), function (f) {
+      // Size it before the content is ready so nothing jumps.
+      if (!svg) fit(f, w, h);
+      $('screen').hidden = false;
+      // The preview is for looking at: links must not navigate it away.
+      f.addEventListener('load', function () {
+        var d = f.contentDocument; if (!d) return;
+        d.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a')) e.preventDefault(); }, true);
+        d.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+        dragTarget(d);
+      });
+    }).then(function (f) {
+      if (mine !== turn) return;
+      var d = f.contentDocument, b = d && d.body;
+      if (!b) return blank(false);
+      if (svg) {
+        var el = d.querySelector('svg'), r;
+        if (!el) return blank(false);
+        el.style.display = 'block'; b.style.margin = 0; r = svgSize(el); w = r.w; h = r.h;
+        el.setAttribute('width', w); el.setAttribute('height', h); fit(f, w, h);
+      } else if (!(b.innerText || '').trim() && !b.querySelector('img,svg,canvas,video,input,button') && b.scrollHeight <= Math.max(h, 1) && !painted(d)) {
+        return blank(/<script/i.test(item.text) && !scripts);
+      }
+      if (!svg && tooWide(d, item)) { item.width = 1440; return show(item); }
+      var full = svg ? h : Math.max(d.documentElement.scrollHeight, h);
+      var moves = []; try { moves = d.getAnimations(); } catch (e) { /* older engine */ }
+      $('replay').hidden = svg || !(moves.length || /@keyframes|animate-|\.animate\(/.test(item.text));
+      $('info').textContent = Math.round(w) + ' \u00d7 ' + Math.round(full) + (full > h + 1 ? '  \u00b7  Scroll to see the rest' : '');
+      if (page && page.missing.length && !$('status').textContent) status([['note', missingNote(page.missing)]]);
+    });
+  }
+  function missingNote(list) { return 'Missing ' + (list.length > 1 ? list.length + ' files' : 'file: ' + list[0]) + '. Drop ' + (list.length > 1 ? 'them' : 'it') + ' here, or drop the whole .zip.'; }
+  function painted(d) { return Array.prototype.some.call(d.body.querySelectorAll('*'), function (e) { var r = e.getBoundingClientRect(), s = d.defaultView.getComputedStyle(e); return r.width > 1 && r.height > 1 && (s.backgroundImage !== 'none' || !/, 0\)$|transparent/.test(s.backgroundColor)); }); }
+  function blank(needsJs) {
+    $('screen').hidden = true; $('info').textContent = ''; $('need').hidden = false; $('enable').hidden = !needsJs;
+    $('needTitle').textContent = needsJs ? 'This design needs JavaScript' : 'Nothing to preview';
+    $('needText').textContent = needsJs ? 'It fills itself in with code, so parts stay blank until you allow that. Only turn it on for designs you trust.' : 'No visible content was found in this design.';
+  }
+  function fit(f, w, h) {
+    var p = $('pane'), k = Math.min(p.clientWidth / w, p.clientHeight / h, w < 200 ? 4 : 1), s = $('screen').style;
+    f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = 'scale(' + k + ')';
+    s.width = w * k + 'px'; s.height = h * k + 'px';
+    s.left = (p.clientWidth - w * k) / 2 + 'px'; s.top = (p.clientHeight - h * k) / 2 + 'px';
+  }
+
+  // ---------- rendering ----------
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var within = function (p, ms) { return Promise.race([p, wait(ms)]); };
+
+  // Storage is blocked inside plugin windows; give scripted designs a stand-in.
+  var SHIM = '<script>(function(){function S(){var d={};return{getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{Object.defineProperty(window,n,{value:S(),configurable:true})}catch(e){}})})()<\/script>';
+  var HELP = '<style>[data-no-before]::before,[data-no-after]::after{content:none!important;display:none!important}*{transition:none!important;caret-color:transparent!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}</style>';
+
+  // Holds CSS animations at their start so none finish before they are read.
+  var FREEZE = '<style>*,::before,::after{animation-play-state:paused!important}</style>';
+
+  function viewHeight(width) { return width < 600 ? 844 : width < 1100 ? 1024 : 900; }
+
+  /** Render a design in a frame. Conversion uses a hidden one, the preview a visible one. */
+  function mount(html, width, scripts, host, ready, freeze) {
+    var f = document.createElement('iframe');
+    if (!host) { var old = $('stage'); if (old) old.remove(); f.id = 'stage'; } else f.title = 'Preview';
+    f.setAttribute('sandbox', 'allow-same-origin' + (scripts ? ' allow-scripts' : ''));
+    f.style.width = width + 'px';
+    f.style.height = viewHeight(width) + 'px';
+    var head = (scripts ? SHIM : '') + HELP + (freeze ? FREEZE : '');
+    // Keep the doctype first, otherwise the browser switches to quirks mode.
+    var m = /<head[^>]*>/i.exec(html) || /<html[^>]*>/i.exec(html) || /<!doctype[^>]*>/i.exec(html);
+    f.srcdoc = m ? html.slice(0, m.index + m[0].length) + head + html.slice(m.index + m[0].length) : '<!doctype html>' + head + html;
+    var loaded = new Promise(function (r) { f.onload = r; });
+    (host || document.body).appendChild(f);
+    if (ready) ready(f);
+    return within(loaded, 20000).then(function () {
+      var d = f.contentDocument;
+      if (!d) return null; // removed while loading
+      Array.prototype.forEach.call(d.images, function (i) { i.loading = 'eager'; });
+      return within(Promise.all([d.fonts ? d.fonts.ready : null].concat(Array.prototype.map.call(d.images, function (i) { return i.complete ? null : new Promise(function (r) { i.onload = i.onerror = r; }); }))), 8000);
+    }).then(function () { return scripts ? settle(f) : wait(60); }).then(function () { return f; });
+  }
+  /** Scripted pages keep drawing after load: wait until the page stops changing. */
+  function settle(f) {
+    var last = -1, calm = 0, tries = 0;
+    return (function again() {
+      return wait(250).then(function () {
+        var n = f.contentDocument && f.contentDocument.body ? f.contentDocument.body.innerHTML.length : 0;
+        if (!f.isConnected) return null;
+        calm = n === last ? calm + 1 : 0; last = n;
+        return calm >= 3 || ++tries > 40 ? null : again();
+      });
+    })();
+  }
+
+  function isSvg(text) { return /^\s*(<\?xml[\s\S]*?\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(text); }
+  function svgSource(text) { return text.replace(/^[\s\S]*?(?=<svg[\s>])/i, ''); }
+  function svgSize(el) {
+    var num = function (a) { var v = el.getAttribute(a) || ''; return /%/.test(v) ? 0 : parseFloat(v) || 0; }, vb = (el.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number), w = num('width'), h = num('height');
+    if (!w && !h) { w = vb[2] || 300; h = vb[3] || 150; } else if (!w) w = vb[2] ? h * vb[2] / vb[3] : h; else if (!h) h = vb[2] ? w * vb[3] / vb[2] : w;
+    return { w: w, h: h };
+  }
+  function titleOf(item) {
+    var t = /<title[^>]*>([^<]+)</i.exec(item.text);
+    return item.name ? item.name.replace(/\.\w+$/, '') : t ? t[1].trim() : isSvg(item.text) ? 'SVG' : 'Design';
+  }
+
+  function convert(item, width, scripts, motion, warn) {
+    var svg = isSvg(item.text), page = svg ? null : ready(item), src = svg ? svgSource(item.text) : page.html;
+    if (page && page.needsJs && !scripts) return Promise.reject(new Error('This design is filled in by JavaScript. Turn on "Run the design\u2019s JavaScript" and try again.'));
+    if (page && page.missing.length) warn(missingNote(page.missing).replace(/\.$/, ''));
+    return mount(src, width, scripts && !svg, null, null, motion && !svg).then(function (f) {
+      var ex = Extractor.create(f.contentWindow, warn);
+      return svg ? ex.runSvg(titleOf(item)) : ex.run(titleOf(item), motion);
+    }).then(function (tree) {
+      $('stage').remove();
+      if (tree.type === 'frame' && !hasContent(tree, true)) {
+        throw new Error(/<script/i.test(item.text) && !scripts ? 'This design is drawn by JavaScript. Turn on "Run the design’s JavaScript" and try again.' : 'Nothing visible was found in this file.');
+      }
+      return tree;
+    });
+  }
+  function hasContent(n, top) { return (!top && (n.type !== 'frame' || (n.fills && n.fills.length) || n.strokes)) || (n.children || []).some(function (c) { return hasContent(c); }); }
+
+  $('go').onclick = function () {
+    var list = files.slice(), warnings = {}, layers = 0, done = 0, errors = [];
+    var scripts = $('scripts').checked, motion = $('motion').checked, moving = 0;
+    busy = true; status([]); refresh(); send({ type: 'start' });
+    queue.then(function () { return list; }).then(function (l) { return l.reduce(function (p, item) {
+      return p.then(function () {
+        item.state = 'Converting…'; item.bad = false; refresh();
+        return convert(item, item.width || 390, scripts, motion, function (w) { warnings[w] = 1; })
+          .then(function (tree) { return ask({ type: 'build', tree: tree }); })
+          .then(function (r) { if (r.type === 'failed') throw new Error(r.message); layers += r.layers; moving += r.animated || 0; done++; item.state = r.layers + ' layers'; })
+          .catch(function (e) { if ($('stage')) $('stage').remove(); item.state = 'Failed'; item.bad = true; errors.push((item.name ? item.name + ': ' : '') + e.message); });
+      });
+    }, Promise.resolve()); }).then(function () { return ask({ type: 'finish', styles: $('styles').checked }); }).then(function (r) {
+      busy = false; refresh();
+      var out = errors.map(function (e) { return ['bad', e]; });
+      if (done) out.push(['', 'Added ' + (done > 1 ? done + ' screens, ' : '') + layers + ' layers.']);
+      if (moving) out.push(['', moving + (moving > 1 ? ' layers have' : ' layer has') + ' animation. Switch the toolbar to Motion to play ' + (moving > 1 ? 'them' : 'it') + '.']);
+      var md = r.made || { colors: 0, texts: 0 }, some = function (n, w) { return n + ' ' + w + (n > 1 ? ' styles' : ' style'); };
+      if (md.colors || md.texts) out.push(['', 'Created ' + [md.colors && some(md.colors, 'colour'), md.texts && some(md.texts, 'text')].filter(Boolean).join(' and ') + '.']);
+      if (r.fonts.length) out.push(['note', 'Fonts not in Figma were swapped: ' + r.fonts.join(', ') + '.']);
+      if (Object.keys(warnings).some(function (w) { return /^Missing/.test(w); })) Object.keys(warnings).forEach(function (w) { if (/^Some images are separate/.test(w)) delete warnings[w]; });
+      Object.keys(warnings).concat(r.problems).forEach(function (w) { out.push(['note', w + '.']); });
+      status(out);
+    });
+  };
+  refresh();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Clinic queue</title>
+<script src="./vendor/react.js"></script><script src="./support.js"></script></head><body>
+<x-dc>
+<helmet><style>body{margin:0}@keyframes in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}.row{animation:in .5s ease-out both}</style></helmet>
+<div style="position: relative; width: 800px; height: 480px; box-sizing: border-box; padding: 40px; background: #fbfaf7; font-family: Inter, sans-serif; color: #1e2a26; overflow: hidden">
+<div style="position: absolute; inset: 0; background-image: radial-gradient(rgba(30,42,38,.25) 1px, transparent 1.2px); background-size: 20px 20px; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent)"></div>
+<h1 style="position: relative; margin: 0 0 20px; font-size: 32px; color: {{accent}}">{{title}}</h1>
+<sc-for list="{{rows}}" as="r"><div class="row" style="position: relative; display: flex; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid #dcdcd4; background: #fbfaf7"><span style="width: 10px; height: 10px; border-radius: 50%; background: {{r.dot}}"></span><span style="flex-grow: 1">{{r.name}}</span><span>{{r.time}}</span></div></sc-for>
+<button type="button" onClick="{{next}}" style="position: relative; margin-top: 24px; border: 0; border-radius: 10px; padding: 12px 20px; font: 600 15px/20px Inter, sans-serif; color: #fff; background: {{accent}}"><sc-if value="{{busy}}">Calling…</sc-if><sc-if value="{{ready}}">Call next</sc-if></button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"default":"#1f6f54"},"$preview":{"width":800,"height":480}}'>
+class Component extends DCLogic {
+  state = { busy: false };
+  renderVals() {
+    const accent = this.props.accent ?? '#000';
+    return { accent, title: 'Waiting room', busy: this.state.busy, ready: !this.state.busy, next: () => this.setState({ busy: true }),
+      rows: [['Ada Nnaji', '09:10'], ['Kunle Ojo', '09:25'], ['Sade Bamidele', '09:40']].map(([name, time], i) => ({ name, time, dot: i ? '#d9a441' : accent })) };
+  }
+}
+</script></body></html>
