@@ -253,6 +253,8 @@ function applySizing(node, d, inFlow) {
   }
   // Text that fills its column still grows downwards.
   if (d.type === 'text' && inFlow && d.sizeH === 'FILL') node.textAutoResize = 'HEIGHT';
+  // ...but, like the browser, not narrower than its longest word.
+  if (d.type === 'text' && inFlow && d.sizeH === 'FILL' && d.minW > 0) attempt('Some text could not be given a minimum width', () => { node.minWidth = d.minW; });
 }
 
 async function buildText(d) {

@@ -1052,12 +1052,77 @@ var Extractor = (function () {
       });
     }
 
+    /** Value a counter has at this pseudo-element, from counter-set / counter-reset nearby. */
+    function counterValue(name, p, el) {
+      function find(list, def) {
+        var parts = (list || 'none').trim().split(/\s+/);
+        for (var i = 0; i < parts.length; i++) if (parts[i] === name) { var v = parseInt(parts[i + 1], 10); return isNaN(v) ? (def || 0) : v; }
+        return null;
+      }
+      // Only counters set right here: ones that count across siblings (list numbers) stay skipped.
+      var s = cs(el), v = find(p.counterSet);
+      if (v === null) v = find(p.counterReset);
+      if (v === null) { v = find(s.counterSet); if (v === null) v = find(s.counterReset); if (v !== null && find(s.counterIncrement) !== null) v += find(s.counterIncrement, 1); }
+      if (v !== null && find(p.counterIncrement) !== null) v += find(p.counterIncrement, 1);
+      return v;
+    }
+    var counterStyles = null;
+    function formatCounter(n, style) {
+      style = style || 'decimal';
+      if (counterStyles === null) {
+        counterStyles = {};
+        Array.prototype.forEach.call(doc.styleSheets, function (sh) {
+          var rules; try { rules = sh.cssRules; } catch (e) { return; }
+          Array.prototype.forEach.call(rules || [], function (r) { if (r.type === 11 || r.constructor && r.constructor.name === 'CSSCounterStyleRule') counterStyles[r.name] = r; });
+        });
+      }
+      var pad = 0, padChar = '0', rule = counterStyles[style];
+      if (rule) {
+        var pm = (rule.pad || '').match(/(\d+)\s*(?:"([^"]*)"|'([^']*)')?/);
+        if (pm) { pad = +pm[1]; padChar = pm[2] !== undefined ? pm[2] : pm[3] !== undefined ? pm[3] : '0'; }
+        var sys = (rule.system || '').match(/extends\s+([\w-]+)/);
+        style = sys ? sys[1] : rule.system && rule.system !== 'extends' ? '' : 'decimal';
+        if (!style) return null;
+      }
+      var neg = n < 0, a = Math.abs(n), out;
+      if (style === 'decimal' || style === 'decimal-leading-zero') out = String(a);
+      else if (/^(lower|upper)-(alpha|latin)$/.test(style)) { out = ''; for (var k = a; k > 0; k = Math.floor((k - 1) / 26)) out = String.fromCharCode(97 + (k - 1) % 26) + out; out = out || String(a); }
+      else if (/^(lower|upper)-roman$/.test(style) && a > 0 && a < 4000) {
+        out = ''; [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].forEach(function (q) { while (a >= q[0]) { out += q[1]; a -= q[0]; } });
+      } else if (style === 'none') out = '';
+      else return null;
+      if (/^upper/.test(style)) out = out.toUpperCase();
+      if (style === 'decimal-leading-zero') pad = Math.max(pad, 2);
+      while (out.length < pad && padChar) out = padChar + out;
+      return (neg ? '-' : '') + out;
+    }
+    /** Text of content built from strings and counter() calls, or null when it can't be worked out. */
+    function counterText(content, p, el) {
+      var re = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|counter\(\s*([\w-]+)\s*(?:,\s*([\w-]+)\s*)?\)|(\S+)/g, out = '', m;
+      while ((m = re.exec(content))) {
+        if (m[1] !== undefined || m[2] !== undefined) out += (m[1] !== undefined ? m[1] : m[2]).replace(/\\(["'\\])/g, '$1');
+        else if (m[3]) {
+          var v = counterValue(m[3], p, el), f = v === null ? null : formatCounter(v, m[4]);
+          if (f === null) return null;
+          out += f;
+        } else return null; // counters(), attr() and friends
+      }
+      return out;
+    }
+
     function realisePseudo(el, which) {
       var p = cs(el, which), content = p.content;
       if (!content || content === 'none' || content === 'normal' || p.display === 'none') return;
-      var text = '', m = content.match(/"(?:[^"\\]|\\.)*"/g);
-      if (m) text = m.map(function (q) { return q.slice(1, -1).replace(/\\(["\\])/g, '$1'); }).join('');
-      else if (!/^["']/.test(content)) return; // images and counters
+      var text = '';
+      if (/^\s*(url|image|linear-gradient|radial-gradient|attr)\(/.test(content) && !/counter/.test(content)) return; // images
+      if (/counters?\(/.test(content)) {
+        text = counterText(content, p, el);
+        if (text === null) return;
+      } else {
+        var m = content.match(/"(?:[^"\\]|\\.)*"/g);
+        if (m) text = m.map(function (q) { return q.slice(1, -1).replace(/\\(["\\])/g, '$1'); }).join('');
+        else if (!/^["']/.test(content)) return;
+      }
       var kids = Array.prototype.slice.call(el.children), before = kids.map(function (k) { return rectOf(k.getBoundingClientRect()); });
       var box0 = rectOf(el.getBoundingClientRect());
       var span = doc.createElement('span'), css = '';
@@ -1258,7 +1323,7 @@ var Extractor = (function () {
 
     /** Build one text layer from a run of inline DOM nodes. */
     function textRun(nodes, owner) {
-      var chars = '', segs = [], rects = [], os = cs(owner), pending = false;
+      var chars = '', segs = [], rects = [], texts = [], os = cs(owner), pending = false;
       (function walk(list, parent) {
         list.forEach(function (nd) {
           if (nd.nodeType === 1) {
@@ -1276,7 +1341,7 @@ var Extractor = (function () {
           if (!t) return;
           var from = chars.length; chars += t;
           segs.push({ start: from, end: chars.length, el: parent });
-          var rg = doc.createRange(); rg.selectNodeContents(nd);
+          var rg = doc.createRange(); rg.selectNodeContents(nd); texts.push(nd);
           rects = rects.concat(Array.prototype.slice.call(rg.getClientRects()));
         });
       })(nodes, owner);
@@ -1297,8 +1362,29 @@ var Extractor = (function () {
       var al = os.textAlign;
       return {
         type: 'text', name: '', x: u.x, y: u.y + u.h / 2 - h / 2, w: u.w, h: h, ink: u.w, chars: trimmed, segs: segs, lines: lines,
-        lineHeight: lh, align: /center/.test(al) ? 'CENTER' : /right|end/.test(al) ? 'RIGHT' : al === 'justify' ? 'JUSTIFIED' : 'LEFT', meta: {}
+        lineHeight: lh, align: /center/.test(al) ? 'CENTER' : /right|end/.test(al) ? 'RIGHT' : al === 'justify' ? 'JUSTIFIED' : 'LEFT', meta: {},
+        minW: minContent(owner, os, texts, u.w, lines)
       };
+    }
+
+    /**
+     * A flex or grid item with min-width: auto never gets narrower than its
+     * longest word in the browser. Figma has no such floor, so a Fill text
+     * squeezed by its neighbours wraps letter by letter. Give it the floor.
+     */
+    function minContent(owner, os, texts, inkW, lines) {
+      var par = owner.parentElement, ps = par && cs(par);
+      if (!ps || !/flex|grid/.test(ps.display) || os.minWidth !== 'auto' || !/visible|clip/.test(os.overflowX)) return 0;
+      if (/nowrap|pre$/.test(os.whiteSpace) || os.textWrapMode === 'nowrap') return lines === 1 ? round(inkW) : 0;
+      var widest = 0, rg = doc.createRange();
+      texts.forEach(function (nd) {
+        var re = /\S+/g, m;
+        while ((m = re.exec(nd.data))) {
+          rg.setStart(nd, m.index); rg.setEnd(nd, m.index + m[0].length);
+          widest = Math.max(widest, rg.getBoundingClientRect().width);
+        }
+      });
+      return round(Math.min(widest, inkW));
     }
 
     // --- naming

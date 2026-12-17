@@ -99,6 +99,7 @@ function draw(node, parent, images) {
   }
   if (node.rotation) s.push(`rotate:${-node.rotation}deg`);
   if (node.opacity < 1) s.push(`opacity:${node.opacity}`);
+  if (node.minWidth) s.push(`min-width:${node.minWidth}px`);
   const bg = [];
   const grad = (p, w, h) => {
     const stops = p.gradientStops.map((x) => `rgba(${x.color.r * 255},${x.color.g * 255},${x.color.b * 255},${x.color.a}) ${x.position * 100}%`).join(','), T = p.gradientTransform;
@@ -152,7 +153,7 @@ function outline(n, d = 0) {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const ui = fs.readFileSync(path.join(root, 'ui.html'), 'utf8');
   const cases = process.argv.length > 2 ? process.argv.slice(2).map((a) => { const [f, w, s] = a.split(':'); return [f, +w || 390, !!s]; })
-    : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390], ['test/claude-design.html', 800, true]];
+    : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390], ['test/claude-design.html', 800, true], ['test/counters-shortcuts.html', 600]];
   // Libraries the React sample links to, served from node_modules so the test runs offline.
   const libs = [[/tailwindcss/, '@tailwindcss/browser/dist/index.global.js'], [/react-dom/, 'react-dom/umd/react-dom.production.min.js'], [/react@/, 'react/umd/react.production.min.js'], [/babel/, '@babel/standalone/babel.min.js']];
   // The sample fonts, if installed, stand in for Google Fonts.
