@@ -153,7 +153,7 @@ function outline(n, d = 0) {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const ui = fs.readFileSync(path.join(root, 'ui.html'), 'utf8');
   const cases = process.argv.length > 2 ? process.argv.slice(2).map((a) => { const [f, w, s] = a.split(':'); return [f, +w || 390, !!s]; })
-    : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390], ['test/claude-design.html', 800, true], ['test/counters-shortcuts.html', 600]];
+    : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390], ['test/claude-design.html', 800, true], ['test/counters-shortcuts.html', 600], ['test/dc-import.dc.html', 600, true, ['test/dc-base.dc.html']]];
   // Libraries the React sample links to, served from node_modules so the test runs offline.
   const libs = [[/tailwindcss/, '@tailwindcss/browser/dist/index.global.js'], [/react-dom/, 'react-dom/umd/react-dom.production.min.js'], [/react@/, 'react/umd/react.production.min.js'], [/babel/, '@babel/standalone/babel.min.js']];
   // The sample fonts, if installed, stand in for Google Fonts.
@@ -161,7 +161,7 @@ function outline(n, d = 0) {
   const fonts = [400, 500, 600, 700].map((w) => face('Geist', 'geist-sans', w)).join('') + [400, 500].map((w) => face('Geist Mono', 'geist-mono', w)).join('');
   const offline = (page) => page.route(/jsdelivr|unpkg|googleapis/, (r) => { if (/fonts.googleapis/.test(r.request().url())) return r.fulfill({ contentType: 'text/css', body: fonts, headers: { 'access-control-allow-origin': '*' } }); const l = libs.find((x) => x[0].test(r.request().url())); return l ? r.fulfill({ path: [root, path.join(root, '..')].map((d) => path.join(d, 'node_modules', l[1])).find((f) => fs.existsSync(f)), contentType: 'text/javascript' }) : r.abort(); });
   let bad = 0;
-  for (const [file, width, scripts] of cases) {
+  for (const [file, width, scripts, extra] of cases) {
     const page = await browser.newPage({ viewport: { width: 880, height: 680 } });
     page.on('pageerror', (e) => console.log('  page error:', e.message));
     await page.route('http://plugin.test/', (r) => r.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': CSP }, body: '<body style="margin:0"><iframe id="p" style="border:0;width:880px;height:680px"></iframe>' }));
@@ -178,7 +178,7 @@ function outline(n, d = 0) {
     }, ui);
     await page.waitForTimeout(500);
     frame = page.frames().find((f) => f.url().startsWith('data:'));
-    await frame.setInputFiles('#file', path.resolve(root, file));
+    await frame.setInputFiles('#file', [file].concat(extra || []).map((f) => path.resolve(root, f)));
     if (!file.endsWith('.svg')) { await frame.fill('#width', String(width)); await page.waitForTimeout(450); } if (scripts) await frame.check('#scripts');
     await frame.click('#go');
     const r = await Promise.race([done, new Promise((x) => setTimeout(() => x(null), 60000))]);
@@ -186,7 +186,7 @@ function outline(n, d = 0) {
     const base = path.basename(file).replace(/\.\w+$/, '');
     await page.screenshot({ path: path.join(out, base + '-window.png') });
     console.log(`\n${file} @${width}: ` + (await frame.textContent('#status')));
-    const top = figma.currentPage.children[0];
+    const top = figma.currentPage.children.find((c) => c.name === path.basename(file).replace(/\.html?$/, '')) || figma.currentPage.children[0];
     if (!r || !top) { bad++; await page.close(); continue; }
     fs.writeFileSync(path.join(out, base + '.txt'), outline(top));
     if (file.endsWith('.svg')) { await page.close(); continue; }
@@ -195,7 +195,7 @@ function outline(n, d = 0) {
     let ref = path.resolve(root, file);
     if (/<x-dc/.test(fs.readFileSync(ref, 'utf8'))) { // no browser can open these alone, so compare with the filled-in page
       const D = vm.runInNewContext(fs.readFileSync(path.join(root, 'src/design.js'), 'utf8') + ';Design', { TextDecoder });
-      const made = D.prepare(fs.readFileSync(ref, 'utf8'), file, new Map()); ref = path.join(out, base + '-filled.html'); fs.writeFileSync(ref, made.html);
+      const made = D.prepare(fs.readFileSync(ref, 'utf8'), file, new Map((extra || []).map((f) => [f, new Uint8Array(fs.readFileSync(path.resolve(root, f)))]))); ref = path.join(out, base + '-filled.html'); fs.writeFileSync(ref, made.html);
     }
     await a.goto('file://' + ref, { waitUntil: 'load' }); await a.waitForTimeout(scripts ? 1500 : 100); await a.evaluate(() => document.getAnimations().forEach((x) => { try { x.finish(); } catch (e) { x.pause(); x.currentTime = window.__pose || 0; } }));
     if (!file.endsWith('.svg')) { const h = Math.ceil(top.height); if (h > 900 || width < 600) await a.setViewportSize({ width, height: h }); }

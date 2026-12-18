@@ -208,7 +208,13 @@
     }).catch(function (e) { status([['bad', e.message]]); });
   }
   /** The page with its separate files put back in. */
-  function ready(item) { return Design.prepare(item.text, item.path || item.name || '', item.files && item.files.size ? new Map(Array.from(pool).concat(Array.from(item.files))) : pool); }
+  function ready(item) {
+    // Pool, the item's own zip, and the other designs in the list (one page can import another).
+    var all = new Map(pool), enc = new TextEncoder();
+    files.forEach(function (f) { if (f !== item && f.text) all.set(f.path || f.name, enc.encode(f.text)); });
+    if (item.files) item.files.forEach(function (b, p) { all.set(p, b); });
+    return Design.prepare(item.text, item.path || item.name || '', all);
+  }
   function needsJs(item) { return /<x-dc[\s>]/i.test(item.text); }
   function addCode(text) {
     if (busy || !text.trim()) return;

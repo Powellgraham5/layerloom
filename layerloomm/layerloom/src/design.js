@@ -98,6 +98,25 @@ var Design = (function () {
 
     var out = { missing: Object.keys(missing), needsJs: dc, width: 0 };
     if (dc) {
+      // Other Claude Design pages this one builds on (<dc-import name="X">), put inside it.
+      var defs = '', done = {};
+      (function pull(text, depth) {
+        var re = /<dc-import\b[^>]*?\sname\s*=\s*["']([\w.-]+)["']/gi, m;
+        while ((m = re.exec(text))) {
+          var name = m[1];
+          if (done[name] || depth > 8) continue;
+          done[name] = 1;
+          var p = find(path, name + '.dc.html') || find(path, name + '.html');
+          if (!p) { missing[name + '.dc.html'] = 1; continue; }
+          var sub = prepare(textOf(files.get(p)), p, files).html;
+          var body = /<x-dc[^>]*>([\s\S]*)<\/x-dc>/i.exec(sub), code = /<script\b([^>]*data-dc-script[^>]*)>([\s\S]*?)<\/script>/i.exec(sub);
+          if (!body) { missing[name + '.dc.html'] = 1; continue; }
+          defs += '<template data-dc-def="' + name + '" data-props="' + (code ? attr(code[1], 'data-props') : '{}').replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '">' + body[1] + '</template>';
+          if (code) defs += '<script type="text/x-dc-def" data-dc-def="' + name + '">' + code[2] + '<\/script>';
+          pull(sub, depth + 1);
+        }
+      })(html, 0);
+      if (defs) { var at = html.search(/<\/body\s*>(?![\s\S]*<\/body)/i); html = at < 0 ? html + defs : html.slice(0, at) + defs + html.slice(at); }
       var m = /"\$preview"\s*:\s*\{[^}]*"width"\s*:\s*(\d+)/.exec(html);
       if (m) out.width = Math.min(4000, Math.max(200, +m[1]));
       var run = '<script>(' + fillTemplate.toString() + ')();<\/script>', close = html.search(/<\/body\s*>(?![\s\S]*<\/body)/i);
@@ -116,25 +135,21 @@ var Design = (function () {
   function fillTemplate() {
     var tpl = document.querySelector('x-dc'), logic = document.querySelector('script[data-dc-script]');
     if (!tpl) return;
-    Array.prototype.slice.call(tpl.querySelectorAll('helmet')).forEach(function (h) {
-      while (h.firstChild) document.head.appendChild(h.firstChild);
-      h.remove();
+    function hoist(scope) {
+      Array.prototype.slice.call(scope.querySelectorAll('helmet')).forEach(function (h) {
+        while (h.firstChild) document.head.appendChild(h.firstChild);
+        h.remove();
+      });
+    }
+    hoist(tpl);
+    // Pages this one imports, by name.
+    var defs = {};
+    Array.prototype.forEach.call(document.querySelectorAll('template[data-dc-def]'), function (t) {
+      var n = t.getAttribute('data-dc-def'), code = document.querySelector('script[data-dc-def="' + n + '"]');
+      hoist(t.content);
+      defs[n] = { nodes: Array.prototype.slice.call(t.content.childNodes), code: code ? code.textContent : '', spec: t.getAttribute('data-props') || '{}' };
     });
-    var props = {}, self, queued = false, root = document.createElement('div');
-    root.style.display = 'contents';
-    try {
-      var spec = JSON.parse((logic && logic.getAttribute('data-props')) || '{}');
-      Object.keys(spec).forEach(function (k) { if (k[0] !== '$' && spec[k] && typeof spec[k] === 'object' && 'default' in spec[k]) props[k] = spec[k].default; });
-    } catch (e) { /* no settings */ }
-
-    function DCLogic(p) { this.props = p || {}; this.state = this.state || {}; }
-    DCLogic.prototype.setState = function (next, done) {
-      var add = typeof next === 'function' ? next(this.state, this.props) : next;
-      this.state = Object.assign({}, this.state, add); later(done);
-    };
-    DCLogic.prototype.forceUpdate = function (done) { later(done); };
-    DCLogic.prototype.renderVals = function () { return {}; };
-    function later(done) { if (!queued) { queued = true; setTimeout(function () { queued = false; draw(); if (done) done(); }, 0); } else if (done) setTimeout(done, 0); }
+    var React = window.React || { createRef: function () { return { current: null }; }, createElement: function () { return null; } };
 
     function value(expr, scope) {
       expr = expr.trim();
@@ -148,50 +163,91 @@ var Design = (function () {
     function fill(s, scope) { return s.replace(/\{\{([^{}]*)\}\}/g, function (all, e) { var v = value(e, scope); return v === undefined || v === null || v === false ? '' : String(v); }); }
     function cssText(o) { return Object.keys(o).map(function (k) { var v = o[k]; return k.replace(/[A-Z]/g, function (c) { return '-' + c.toLowerCase(); }) + ':' + (typeof v === 'number' && v && !/opacity|weight|index|flex|lineHeight|zoom|order|scale/i.test(k) ? v + 'px' : v); }).join(';'); }
 
-    function build(node, scope, into) {
-      if (node.nodeType === 3) { into.appendChild(document.createTextNode(fill(node.data, scope))); return; }
-      if (node.nodeType !== 1) return;
-      var tag = node.tagName.toLowerCase(), kids = Array.prototype.slice.call(node.childNodes);
-      if (tag === 'sc-for') {
-        var list = value(whole(node.getAttribute('list') || '') || '', scope), as = node.getAttribute('as') || 'item';
-        Array.prototype.forEach.call(list || [], function (item, i) { var s = Object.create(scope); s[as] = item; s.$index = i; kids.forEach(function (k) { build(k, s, into); }); });
-        return;
+    /** One running component: its template, its logic and its own state. */
+    function component(nodes, code, specText, given) {
+      var props = {}, self, queued = false, root = document.createElement('div'), kids = new Map();
+      root.style.display = 'contents';
+      try {
+        var spec = JSON.parse(specText || '{}');
+        Object.keys(spec).forEach(function (k) { if (k[0] !== '$' && spec[k] && typeof spec[k] === 'object' && 'default' in spec[k]) props[k] = spec[k].default; });
+      } catch (e) { /* no settings */ }
+      Object.assign(props, given || {});
+
+      function DCLogic(p) { this.props = p || {}; this.state = this.state || {}; }
+      DCLogic.prototype.setState = function (next, done) {
+        var add = typeof next === 'function' ? next(this.state, this.props) : next;
+        this.state = Object.assign({}, this.state, add); later(done);
+      };
+      DCLogic.prototype.forceUpdate = function (done) { later(done); };
+      DCLogic.prototype.renderVals = function () { return {}; };
+      function later(done) { if (!queued) { queued = true; setTimeout(function () { queued = false; draw(); if (done) done(); }, 0); } else if (done) setTimeout(done, 0); }
+
+      function build(node, scope, into, key) {
+        if (node.nodeType === 3) { into.appendChild(document.createTextNode(fill(node.data, scope))); return; }
+        if (node.nodeType !== 1) return;
+        var tag = node.tagName.toLowerCase(), list = Array.prototype.slice.call(node.childNodes);
+        if (tag === 'sc-for') {
+          var items = value(whole(node.getAttribute('list') || '') || '', scope), as = node.getAttribute('as') || 'item';
+          Array.prototype.forEach.call(items || [], function (item, i) { var s = Object.create(scope); s[as] = item; s.$index = i; list.forEach(function (k, j) { build(k, s, into, key + '.' + i + '.' + j); }); });
+          return;
+        }
+        if (tag === 'sc-if') {
+          var w = whole(node.getAttribute('value') || '');
+          if (w !== null && value(w, scope)) list.forEach(function (k, j) { build(k, scope, into, key + '.' + j); });
+          return;
+        }
+        if (tag === 'dc-import') {
+          var def = defs[node.getAttribute('name')], given = {};
+          if (!def) return;
+          Array.prototype.forEach.call(node.attributes, function (a) {
+            if (a.name === 'name' || /^hint-/.test(a.name)) return;
+            var e = whole(a.value);
+            given[a.name] = e !== null ? value(e, scope) : fill(a.value, scope);
+          });
+          var kid = kids.get(key);
+          if (!kid) { kid = component(def.nodes, def.code, def.spec, given); kids.set(key, kid); }
+          else kid.update(given);
+          into.appendChild(kid.root);
+          return;
+        }
+        var el = node.cloneNode(false);
+        Array.prototype.slice.call(node.attributes).forEach(function (a) {
+          if (a.value.indexOf('{{') < 0) return;
+          var e = whole(a.value), v = e !== null ? value(e, scope) : undefined;
+          el.removeAttribute(a.name);
+          if (typeof v === 'function') { if (/^on/.test(a.name)) el.addEventListener(a.name.slice(2).toLowerCase(), v); return; }
+          if (e !== null && (v === undefined || v === null || v === false)) return;
+          if (a.name === 'style' && v && typeof v === 'object') v = cssText(v);
+          var name = /^classname$/i.test(a.name) ? 'class' : a.name;
+          el.setAttribute(name, e !== null ? (v === true ? '' : String(v)) : fill(a.value, scope));
+        });
+        list.forEach(function (k, j) { build(k, scope, el, key + '.' + j); });
+        into.appendChild(el);
       }
-      if (tag === 'sc-if') {
-        var w = whole(node.getAttribute('value') || '');
-        if (w !== null && value(w, scope)) kids.forEach(function (k) { build(k, scope, into); });
-        return;
+
+      function draw() {
+        var vals = self ? self.renderVals() || {} : {}, next = document.createDocumentFragment(), scope = Object.assign({}, props, vals);
+        nodes.forEach(function (n, j) { build(n, scope, next, String(j)); });
+        root.replaceChildren(next);
       }
-      var el = node.cloneNode(false);
-      Array.prototype.slice.call(node.attributes).forEach(function (a) {
-        if (a.value.indexOf('{{') < 0) return;
-        var e = whole(a.value), v = e !== null ? value(e, scope) : undefined;
-        el.removeAttribute(a.name);
-        if (typeof v === 'function') { if (/^on/.test(a.name)) el.addEventListener(a.name.slice(2).toLowerCase(), v); return; }
-        if (e !== null && (v === undefined || v === null || v === false)) return;
-        if (a.name === 'style' && v && typeof v === 'object') v = cssText(v);
-        var name = /^classname$/i.test(a.name) ? 'class' : a.name;
-        el.setAttribute(name, e !== null ? (v === true ? '' : String(v)) : fill(a.value, scope));
-      });
-      kids.forEach(function (k) { build(k, scope, el); });
-      into.appendChild(el);
+
+      if (code) {
+        var Made = new Function('DCLogic', 'React', code + '\n;return typeof Component === "undefined" ? null : Component;')(DCLogic, React);
+        if (Made) self = new Made(props);
+        if (self && !self.props) self.props = props;
+      }
+      draw();
+      function mounted() { if (self && self.componentDidMount) self.componentDidMount(); }
+      if (given) setTimeout(mounted, 0); // imported: runs once it is on the page
+      return {
+        root: root, mounted: mounted,
+        update: function (given) { Object.assign(props, given); if (self) self.props = props; draw(); }
+      };
     }
 
-    function draw() {
-      var vals = self ? self.renderVals() || {} : {}, next = document.createDocumentFragment(), scope = Object.assign({}, props, vals);
-      Array.prototype.slice.call(tpl.childNodes).forEach(function (n) { build(n, scope, next); });
-      root.replaceChildren(next);
-    }
-
-    if (logic) {
-      var React = window.React || { createRef: function () { return { current: null }; }, createElement: function () { return null; } };
-      var Made = new Function('DCLogic', 'React', logic.textContent + '\n;return typeof Component === "undefined" ? null : Component;')(DCLogic, React);
-      if (Made) self = new Made(props);
-      if (self && !self.props) self.props = props;
-    }
-    tpl.replaceWith(root);
-    draw();
-    if (self && self.componentDidMount) self.componentDidMount();
+    var main = component(Array.prototype.slice.call(tpl.childNodes), logic ? logic.textContent : '', logic && logic.getAttribute('data-props'));
+    tpl.replaceWith(main.root);
+    main.mounted();
   }
 
   return { unzip: unzip, prepare: prepare };

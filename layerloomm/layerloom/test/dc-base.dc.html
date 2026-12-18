@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Imported base</title></head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0;font-family:Inter,system-ui,sans-serif}</style></helmet>
+<div style="min-height: 400px; padding: 32px; background: {{c.page}}; color: {{c.text}}; display: flex; flex-direction: column; gap: 16px">
+  <h1 style="margin: 0; font-size: 28px">{{title}}</h1>
+  <div style="display: flex; gap: 12px">
+    <sc-for list="{{cards}}" as="k"><div style="flex: 1; padding: 16px; border-radius: 16px; background: {{c.raised}}">{{k}}</div></sc-for>
+  </div>
+  <sc-if value="{{dark}}"><p style="margin: 0">Dark mode is on</p></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":600,"height":400}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark ?? false;
+    const c = dark ? { page: '#141418', raised: '#26262b', text: '#f4f4f5' } : { page: '#fafafa', raised: '#ffffff', text: '#000000' };
+    return { c, title: dark ? 'Good evening' : 'Good morning', cards: ['Scan', 'Approve', 'Gate log'] };
+  }
+}
+</script>
+</body></html>
