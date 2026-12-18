@@ -20,6 +20,13 @@
   #upgrade .price { font-size: 13px; font-weight: 600; margin: 0 0 12px; }
   #upgrade .alt { display: block; margin: 8px auto 0; color: var(--muted); text-decoration: underline; }
   #upgrade textarea { flex: none; width: 100%; height: 64px; margin: 6px 0; font: 11px ui-monospace, monospace; resize: none; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: var(--bg); color: var(--text); }
+  #upgrade #srv, #upgrade #manual { display: flex; flex-direction: column; gap: 8px; }
+  #upgrade [hidden] { display: none !important; }
+  #email { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  #offers { display: flex; flex-direction: column; gap: 8px; }
+  #offers button { padding: 8px 14px; width: 100%; }
+  #wait { font-size: 12px; color: var(--muted); min-height: 16px; margin: 0; }
+  #wait.bad { color: var(--danger); }
   #keyMsg { font-size: 11px; min-height: 14px; margin: 0; }
   #keyMsg.bad { color: var(--danger); }
   .part + .part { border-top: 1px solid var(--line); }
@@ -140,12 +147,19 @@
       <p class="big" id="upTitle">Get Layerloom Pro</p>
       <p class="note">Unlimited designs every month. Everything else stays the same.</p>
       <p class="price" id="upPrice"></p>
-      <button id="payMonthly" class="primary" type="button" style="padding:8px 14px;width:100%">Pay monthly</button>
-      <button id="payMain" class="primary" type="button" style="padding:8px 14px;width:100%">Pay once</button>
-      <button id="payAlt" class="alt" type="button">Card not working? Pay another way</button>
-      <label for="key" style="display:block;margin-top:10px;font-size:12px;font-weight:600;text-align:left">Have a key? Paste it here</label>
-      <textarea id="key" spellcheck="false" placeholder="Your Layerloom Pro key"></textarea>
-      <p id="keyMsg" role="status"></p>
+      <div id="srv">
+        <input id="email" type="email" autocomplete="email" placeholder="Email for your receipt" aria-label="Email for your receipt">
+        <div id="offers"></div>
+        <p id="wait" role="status"></p>
+      </div>
+      <div id="manual">
+        <button id="payMonthly" class="primary" type="button" style="padding:8px 14px;width:100%">Pay monthly</button>
+        <button id="payMain" class="primary" type="button" style="padding:8px 14px;width:100%">Pay once</button>
+        <button id="payAlt" class="alt" type="button">Card not working? Pay another way</button>
+        <label for="key" style="display:block;margin-top:10px;font-size:12px;font-weight:600;text-align:left">Have a key? Paste it here</label>
+        <textarea id="key" spellcheck="false" placeholder="Your Layerloom Pro key"></textarea>
+        <p id="keyMsg" role="status"></p>
+      </div>
       <div class="row"><button id="upClose" type="button">Not now</button><button id="unlock" class="primary" type="button">Unlock Pro</button></div>
     </div>
   </section>
@@ -1947,9 +1961,48 @@ var Extractor = (function () {
   }
   function gotPlan(m) {
     plan = m;
-    (m.license ? checkKey(m.license, m.publicKey) : Promise.resolve(null)).then(function (d) {
-      isPro = !!d; send({ type: 'pro', on: isPro }); showPlan();
+    var keyCheck = m.license ? checkKey(m.license, m.publicKey) : Promise.resolve(null);
+    keyCheck.then(function (d) {
+      if (d) return true;
+      return m.server && m.user ? serverStatus() : false;
+    }).then(function (on) { setPro(on); });
+  }
+  function setPro(on, cache) { isPro = !!on; send({ type: 'pro', on: isPro, cache: cache }); showPlan(); }
+  /** Ask the Pro server. If it can't be reached, trust the last answer until it runs out. */
+  function serverStatus() {
+    return fetch(plan.server + '/status?user=' + encodeURIComponent(plan.user)).then(function (r) { return r.json(); }).then(function (s) {
+      var cache = { pro: !!s.pro, until: s.until === undefined ? 0 : s.until, checked: Date.now() };
+      send({ type: 'pro', on: !!s.pro, cache: cache }); plan.cache = cache;
+      return !!s.pro;
+    }).catch(function () {
+      var c = plan.cache;
+      return !!(c && c.pro && (c.until === null || c.until > Date.now()));
     });
+  }
+  var polling = null;
+  function startCheckout(offer) {
+    var email = $('email').value.trim(), wait = $('wait');
+    wait.className = '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { wait.className = 'bad'; wait.textContent = 'Enter your email first, for the receipt.'; $('email').focus(); return; }
+    wait.textContent = 'Opening Paystack\u2026';
+    fetch(plan.server + '/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: plan.user, email: email, offer: offer }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.url) throw new Error(d.error || 'Payment could not start');
+        send({ type: 'open', url: d.url });
+        wait.textContent = 'Finish paying in your browser. Pro switches on here by itself.';
+        var tries = 0; clearInterval(polling);
+        polling = setInterval(function () {
+          if (++tries > 225) { clearInterval(polling); wait.textContent = 'Still waiting. If you paid, reopen Layerloom in a minute.'; return; }
+          serverStatus().then(function (on) {
+            if (!on) return;
+            clearInterval(polling); setPro(true);
+            wait.textContent = 'Pro is on. Thank you!';
+            setTimeout(function () { $('upgrade').hidden = true; }, 1200);
+          });
+        }, 4000);
+      })
+      .catch(function (e) { wait.className = 'bad'; wait.textContent = e.message === 'Failed to fetch' ? 'Could not reach the payment server. Check your internet and try again.' : e.message; });
   }
   function left() { return plan ? Math.max(0, plan.limit - plan.used) : Infinity; }
   function showPlan() {
@@ -1969,12 +2022,22 @@ var Extractor = (function () {
     $('payMain').textContent = plan.paystackMonthly ? 'Pay once' : 'Pay with card';
     if (!plan.paystack && !plan.paystackMonthly && plan.flutterwave) { $('payAlt').hidden = true; $('payMain').hidden = false; }
     $('keyMsg').textContent = ''; $('keyMsg').className = '';
+    var srv = !!(plan.server && plan.user);
+    $('srv').hidden = !srv; $('manual').hidden = srv;
+    if (srv) {
+      $('offers').textContent = '';
+      (plan.offers || []).forEach(function (o) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'primary'; b.textContent = o.label;
+        b.onclick = function () { startCheckout(o.id); };
+        $('offers').append(b);
+      });
+    }
     $('upgrade').hidden = false;
   }
   $('payMain').onclick = function () { send({ type: 'open', url: plan.paystack || plan.flutterwave }); };
   $('payMonthly').onclick = function () { send({ type: 'open', url: plan.paystackMonthly }); };
   $('payAlt').onclick = function () { send({ type: 'open', url: plan.flutterwave }); };
-  $('upClose').onclick = function () { $('upgrade').hidden = true; };
+  $('upClose').onclick = function () { $('upgrade').hidden = true; clearInterval(polling); $('wait').textContent = ''; };
   $('unlock').onclick = function () {
     var key = $('key').value.trim();
     checkKey(key, plan.publicKey).then(function (d) {

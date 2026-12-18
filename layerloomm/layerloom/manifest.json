@@ -5,9 +5,16 @@
   "main": "code.js",
   "ui": "ui.html",
   "documentAccess": "dynamic-page",
-  "editorType": ["figma"],
+  "editorType": [
+    "figma"
+  ],
   "networkAccess": {
-    "allowedDomains": ["*"],
-    "reasoning": "Designs can link to images, web fonts and code libraries on any website, and the plugin loads them so they appear in the result. The plugin itself never uploads your designs or files."
-  }
+    "allowedDomains": [
+      "*"
+    ],
+    "reasoning": "Designs can link to images, web fonts and code libraries on any website, and the plugin loads them so they appear in the result. Designs never leave your computer. Only when you upgrade to Pro, your email and Figma user ID go to the Layerloom Pro server and Paystack to take and check the payment."
+  },
+  "permissions": [
+    "currentuser"
+  ]
 }

@@ -17,11 +17,18 @@ figma.showUI(__html__, { width: 880, height: 680, themeColors: true });
 const PLAN = {
   enabled: false,
   freePerMonth: 12,
-  price: '$5 a month or $25 one-time, charged in naira',
+  // Your Cloudflare Worker (server/README.md). With it, paying unlocks Pro by itself.
+  server: '',  // e.g. https://layerloom-pro.yourname.workers.dev
+  offers: [
+    { id: 'monthly', label: 'Pay $5 monthly' },
+    { id: 'lifetime', label: 'Pay $25 once' }  // or { id: 'yearly', label: 'Pay $X yearly' }
+  ],
+  price: 'Charged in naira by Paystack. Your bank converts it automatically.',
+  // Without a server: payment page links and keys from tools/make-key.js.
   paystack: 'https://paystack.shop/pay/zhubw60pms',        // one-time
   paystackMonthly: 'https://paystack.shop/pay/8ya6l-cf21',  // monthly
-  flutterwave: '',  // e.g. https://flutterwave.com/pay/layerloom-pro
-  publicKey: ''     // from tools/make-key.js init
+  flutterwave: '',
+  publicKey: ''
 };
 
 const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); };
@@ -33,7 +40,9 @@ async function planState() {
   const u = await usage(), license = await figma.clientStorage.getAsync('license');
   return {
     type: 'plan', enabled: PLAN.enabled, limit: PLAN.freePerMonth, used: u.used, price: PLAN.price,
-    paystack: PLAN.paystack, paystackMonthly: PLAN.paystackMonthly, flutterwave: PLAN.flutterwave, publicKey: PLAN.publicKey, license: license || null
+    paystack: PLAN.paystack, paystackMonthly: PLAN.paystackMonthly, flutterwave: PLAN.flutterwave, publicKey: PLAN.publicKey, license: license || null,
+    server: PLAN.server.replace(/\/+$/, ''), offers: PLAN.offers, user: figma.currentUser && figma.currentUser.id,
+    cache: (await figma.clientStorage.getAsync('proCache')) || null
   };
 }
 /** Set by the window once it has checked the saved key's signature. */
@@ -468,7 +477,7 @@ figma.ui.onmessage = async (msg) => {
     return;
   }
   if (msg.type === 'plan') { figma.ui.postMessage(await planState()); return; }
-  if (msg.type === 'pro') { pro = !!msg.on; return; }
+  if (msg.type === 'pro') { pro = !!msg.on; if (msg.cache) await figma.clientStorage.setAsync('proCache', msg.cache); return; }
   if (msg.type === 'license') {
     // The window checks the signature first; this only stores what passed.
     if (msg.license) await figma.clientStorage.setAsync('license', msg.license); else await figma.clientStorage.deleteAsync('license');

@@ -67,6 +67,7 @@ function mockFigma(emit) {
   }
   const styles = ['Thin', 'Light', 'Regular', 'Medium', 'Semi Bold', 'Bold', 'Extra Bold', 'Italic', 'Semi Bold Italic', 'Bold Italic'];
   const figma = {
+    currentUser: { id: 'test-user', name: 'Test' },
     clientStorage: (() => { const st = {}; return { getAsync: async (k) => st[k], setAsync: async (k, v) => { st[k] = JSON.parse(JSON.stringify(v)); }, deleteAsync: async (k) => { delete st[k]; } }; })(), openExternal() {},
     showUI() {}, ui: { postMessage: (m) => emit(m), onmessage: null }, viewport: { center: { x: 0, y: 0 }, scrollAndZoomIntoView() {} }, currentPage: new Node('FRAME'),
     listAvailableFontsAsync: async () => ['Inter', 'Roboto Mono', 'Noto Serif', 'Geist', 'Geist Mono'].flatMap((family) => styles.map((style) => ({ fontName: { family, style } }))),
@@ -151,6 +152,20 @@ function outline(n, d = 0) {
 }
 
 (async () => {
+  // PRO_TEST=1: the real server/worker.js answers https://pro.test, with a fake store and a fake Paystack.
+  const pro = process.env.PRO_TEST ? await (async () => {
+    const { default: worker } = await import(path.join(root, 'server/worker.js'));
+    const crypto = require('crypto'), kv = new Map(); let tx = null;
+    const env = { PAYSTACK_SECRET: 'sk_test_x', OFFERS: JSON.stringify({ monthly: { plan: 'PLN_m', days: 31 }, lifetime: { amount: 4000000 } }), PRO: { get: async (k) => (kv.has(k) ? kv.get(k) : null), put: async (k, v) => { kv.set(k, v); } } };
+    const real = global.fetch;
+    global.fetch = async (u, init) => { if (String(u).startsWith('https://api.paystack.co')) { tx = JSON.parse(init.body); return new Response(JSON.stringify({ status: true, data: { authorization_url: 'https://checkout.paystack.com/test' } })); } return real(u, init); };
+    const call = (method, url, body, headers) => worker.fetch(new Request(url, { method, body: body || undefined, headers: headers || { 'content-type': 'application/json' } }), env);
+    return { call, pay: async () => {
+      if (!tx) return 'no checkout was started';
+      const b = JSON.stringify({ event: 'charge.success', data: { status: 'success', reference: 'r1', amount: 800000, metadata: tx.metadata, plan: { plan_code: tx.plan }, customer: { email: tx.email, customer_code: 'CUS_1' } } });
+      return (await call('POST', 'https://pro.test/paystack', b, { 'x-paystack-signature': crypto.createHmac('sha512', 'sk_test_x').update(b).digest('hex') })).status;
+    } };
+  })() : null;
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const ui = fs.readFileSync(path.join(root, 'ui.html'), 'utf8');
   const cases = process.argv.length > 2 ? process.argv.slice(2).map((a) => { const [f, w, s] = a.split(':'), [main, ...more] = f.split('+'); return [main, +w || 390, !!s, more]; })
@@ -167,11 +182,12 @@ function outline(n, d = 0) {
     page.on('pageerror', (e) => console.log('  page error:', e.message));
     await page.route('http://plugin.test/', (r) => r.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': CSP }, body: '<body style="margin:0"><iframe id="p" style="border:0;width:880px;height:680px"></iframe>' }));
     await offline(page);
+    if (pro) await page.route('https://pro.test/**', async (r) => { const q = r.request(); const res = await pro.call(q.method(), q.url(), q.postData()); r.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) }); });
     await page.goto('http://plugin.test/');
     let frame, figma, report; const done = new Promise((r) => { report = r; });
     const early = [], deliver = (m) => frame.evaluate((x) => window.postMessage({ pluginMessage: x }, '*'), m);
     figma = mockFigma((m) => { if (frame) deliver(m); else early.push(m); if (m.type === 'report') report(m); });
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'code.js'), 'utf8').replace(/enabled: false,\s*freePerMonth: \d+/, (m) => process.env.PLAN_LIMIT ? 'enabled: true, freePerMonth: ' + process.env.PLAN_LIMIT : m), { figma, __html__: '', console });
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'code.js'), 'utf8').replace(/enabled: false,\s*freePerMonth: \d+/, (m) => process.env.PLAN_LIMIT ? 'enabled: true, freePerMonth: ' + process.env.PLAN_LIMIT : m).replace("server: '',", (m) => pro ? "server: 'https://pro.test'," : m), { figma, __html__: '', console });
     await page.exposeFunction('toFigma', async (json) => { await figma.ui.onmessage(JSON.parse(json, (k, v) => (v && v.__b64 ? new Uint8Array(Buffer.from(v.__b64, 'base64')) : v))); });
     await page.evaluate((src) => {
       let q = Promise.resolve();
@@ -186,6 +202,11 @@ function outline(n, d = 0) {
     await frame.click('#go');
     const r = await Promise.race([done, new Promise((x) => setTimeout(() => x(null), 60000))]);
     await page.waitForTimeout(200);
+    if (pro) { // over the limit: pay from the upgrade screen, then "Paystack" confirms
+      await frame.fill('#email', 'buyer@example.com'); await frame.click('#offers button');
+      await page.waitForTimeout(800); console.log('  paystack notice -> ' + (await pro.pay())); await page.waitForTimeout(6000);
+      console.log('  after paying: ' + (await frame.textContent('#plan')) + ' | ' + (await frame.textContent('#wait')));
+    }
     const base = path.basename(file).replace(/\.\w+$/, '');
     await page.screenshot({ path: path.join(out, base + '-window.png') });
     console.log(`\n${file} @${width}: ` + (await frame.textContent('#status')));
