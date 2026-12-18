@@ -20,7 +20,7 @@ const PLAN = {
   // Your Cloudflare Worker (server/README.md). With it, paying unlocks Pro by itself.
   server: 'https://layerloom-pro.ehigiatorpowell1.workers.dev',
   offers: [
-    { id: 'monthly', label: 'Pay monthly' },
+    { id: 'monthly', label: 'Pay \u20a68,000 monthly' },
     { id: 'lifetime', label: 'Pay \u20a640,000 once, Pro forever' }
   ],
   price: 'Charged in naira by Paystack. Your bank converts it automatically.',
