@@ -17,8 +17,9 @@ figma.showUI(__html__, { width: 880, height: 680, themeColors: true });
 const PLAN = {
   enabled: false,
   freePerMonth: 12,
-  price: '$25 one-time, charged in naira',
-  paystack: 'https://paystack.shop/pay/zhubw60pms',
+  price: '$5 a month or $25 one-time, charged in naira',
+  paystack: 'https://paystack.shop/pay/zhubw60pms',        // one-time
+  paystackMonthly: 'https://paystack.shop/pay/8ya6l-cf21',  // monthly
   flutterwave: '',  // e.g. https://flutterwave.com/pay/layerloom-pro
   publicKey: ''     // from tools/make-key.js init
 };
@@ -32,7 +33,7 @@ async function planState() {
   const u = await usage(), license = await figma.clientStorage.getAsync('license');
   return {
     type: 'plan', enabled: PLAN.enabled, limit: PLAN.freePerMonth, used: u.used, price: PLAN.price,
-    paystack: PLAN.paystack, flutterwave: PLAN.flutterwave, publicKey: PLAN.publicKey, license: license || null
+    paystack: PLAN.paystack, paystackMonthly: PLAN.paystackMonthly, flutterwave: PLAN.flutterwave, publicKey: PLAN.publicKey, license: license || null
   };
 }
 /** Set by the window once it has checked the saved key's signature. */

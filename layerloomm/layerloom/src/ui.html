@@ -140,7 +140,8 @@
       <p class="big" id="upTitle">Get Layerloom Pro</p>
       <p class="note">Unlimited designs every month. Everything else stays the same.</p>
       <p class="price" id="upPrice"></p>
-      <button id="payMain" class="primary" type="button" style="padding:8px 14px;width:100%">Pay with card</button>
+      <button id="payMonthly" class="primary" type="button" style="padding:8px 14px;width:100%">Pay monthly</button>
+      <button id="payMain" class="primary" type="button" style="padding:8px 14px;width:100%">Pay once</button>
       <button id="payAlt" class="alt" type="button">Card not working? Pay another way</button>
       <label for="key" style="display:block;margin-top:10px;font-size:12px;font-weight:600;text-align:left">Have a key? Paste it here</label>
       <textarea id="key" spellcheck="false" placeholder="Your Layerloom Pro key"></textarea>
@@ -246,12 +247,15 @@
   function upgrade(out) {
     $('upTitle').textContent = out ? 'You\u2019ve used your ' + plan.limit + ' free designs this month' : 'Get Layerloom Pro';
     $('upPrice').textContent = plan.price;
-    $('payMain').hidden = !plan.paystack; $('payAlt').hidden = !plan.flutterwave;
-    if (!plan.paystack && plan.flutterwave) { $('payAlt').hidden = true; $('payMain').hidden = false; }
+    $('payMonthly').hidden = !plan.paystackMonthly; $('payMain').hidden = !plan.paystack; $('payAlt').hidden = !plan.flutterwave;
+    $('payMonthly').textContent = plan.paystack ? 'Pay monthly' : 'Pay with card';
+    $('payMain').textContent = plan.paystackMonthly ? 'Pay once' : 'Pay with card';
+    if (!plan.paystack && !plan.paystackMonthly && plan.flutterwave) { $('payAlt').hidden = true; $('payMain').hidden = false; }
     $('keyMsg').textContent = ''; $('keyMsg').className = '';
     $('upgrade').hidden = false;
   }
   $('payMain').onclick = function () { send({ type: 'open', url: plan.paystack || plan.flutterwave }); };
+  $('payMonthly').onclick = function () { send({ type: 'open', url: plan.paystackMonthly }); };
   $('payAlt').onclick = function () { send({ type: 'open', url: plan.flutterwave }); };
   $('upClose').onclick = function () { $('upgrade').hidden = true; };
   $('unlock').onclick = function () {
