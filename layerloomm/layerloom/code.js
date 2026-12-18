@@ -15,13 +15,13 @@ figma.showUI(__html__, { width: 880, height: 680, themeColors: true });
  * the public key printed by `node tools/make-key.js init` here first.
  */
 const PLAN = {
-  enabled: false,
+  enabled: true,
   freePerMonth: 12,
   // Your Cloudflare Worker (server/README.md). With it, paying unlocks Pro by itself.
-  server: '',  // e.g. https://layerloom-pro.yourname.workers.dev
+  server: 'https://layerloom-pro.ehigiatorpowell1.workers.dev',
   offers: [
-    { id: 'monthly', label: 'Pay $5 monthly' },
-    { id: 'lifetime', label: 'Pay $25 once' }  // or { id: 'yearly', label: 'Pay $X yearly' }
+    { id: 'monthly', label: 'Pay monthly' },
+    { id: 'lifetime', label: 'Pay \u20a640,000 once, Pro forever' }
   ],
   price: 'Charged in naira by Paystack. Your bank converts it automatically.',
   // Shown under the pay buttons. Edit to match how you run it.

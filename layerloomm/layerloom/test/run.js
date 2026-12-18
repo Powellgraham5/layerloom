@@ -187,7 +187,7 @@ function outline(n, d = 0) {
     let frame, figma, report; const done = new Promise((r) => { report = r; });
     const early = [], deliver = (m) => frame.evaluate((x) => window.postMessage({ pluginMessage: x }, '*'), m);
     figma = mockFigma((m) => { if (frame) deliver(m); else early.push(m); if (m.type === 'report') report(m); });
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'code.js'), 'utf8').replace(/enabled: false,\s*freePerMonth: \d+/, (m) => process.env.PLAN_LIMIT ? 'enabled: true, freePerMonth: ' + process.env.PLAN_LIMIT : m).replace("server: '',", (m) => pro ? "server: 'https://pro.test'," : m), { figma, __html__: '', console });
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'code.js'), 'utf8').replace(/enabled: (true|false),\s*freePerMonth: \d+/, (m) => process.env.PLAN_LIMIT ? 'enabled: true, freePerMonth: ' + process.env.PLAN_LIMIT : 'enabled: false, freePerMonth: 12').replace(/server: '[^']*',/, (m) => "server: '" + (pro ? 'https://pro.test' : '') + "',"), { figma, __html__: '', console });
     await page.exposeFunction('toFigma', async (json) => { await figma.ui.onmessage(JSON.parse(json, (k, v) => (v && v.__b64 ? new Uint8Array(Buffer.from(v.__b64, 'base64')) : v))); });
     await page.evaluate((src) => {
       let q = Promise.resolve();
