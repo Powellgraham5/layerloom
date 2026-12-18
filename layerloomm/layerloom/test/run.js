@@ -67,6 +67,7 @@ function mockFigma(emit) {
   }
   const styles = ['Thin', 'Light', 'Regular', 'Medium', 'Semi Bold', 'Bold', 'Extra Bold', 'Italic', 'Semi Bold Italic', 'Bold Italic'];
   const figma = {
+    clientStorage: (() => { const st = {}; return { getAsync: async (k) => st[k], setAsync: async (k, v) => { st[k] = JSON.parse(JSON.stringify(v)); }, deleteAsync: async (k) => { delete st[k]; } }; })(), openExternal() {},
     showUI() {}, ui: { postMessage: (m) => emit(m), onmessage: null }, viewport: { center: { x: 0, y: 0 }, scrollAndZoomIntoView() {} }, currentPage: new Node('FRAME'),
     listAvailableFontsAsync: async () => ['Inter', 'Roboto Mono', 'Noto Serif', 'Geist', 'Geist Mono'].flatMap((family) => styles.map((style) => ({ fontName: { family, style } }))),
     loadFontAsync: async (f) => { loaded.add(f.family + f.style); },
@@ -152,7 +153,7 @@ function outline(n, d = 0) {
 (async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const ui = fs.readFileSync(path.join(root, 'ui.html'), 'utf8');
-  const cases = process.argv.length > 2 ? process.argv.slice(2).map((a) => { const [f, w, s] = a.split(':'); return [f, +w || 390, !!s]; })
+  const cases = process.argv.length > 2 ? process.argv.slice(2).map((a) => { const [f, w, s] = a.split(':'), [main, ...more] = f.split('+'); return [main, +w || 390, !!s, more]; })
     : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390], ['test/claude-design.html', 800, true], ['test/counters-shortcuts.html', 600], ['test/dc-import.dc.html', 600, true, ['test/dc-base.dc.html']]];
   // Libraries the React sample links to, served from node_modules so the test runs offline.
   const libs = [[/tailwindcss/, '@tailwindcss/browser/dist/index.global.js'], [/react-dom/, 'react-dom/umd/react-dom.production.min.js'], [/react@/, 'react/umd/react.production.min.js'], [/babel/, '@babel/standalone/babel.min.js']];
@@ -168,16 +169,18 @@ function outline(n, d = 0) {
     await offline(page);
     await page.goto('http://plugin.test/');
     let frame, figma, report; const done = new Promise((r) => { report = r; });
-    figma = mockFigma((m) => { frame.evaluate((x) => window.postMessage({ pluginMessage: x }, '*'), m); if (m.type === 'report') report(m); });
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'code.js'), 'utf8'), { figma, __html__: '', console });
+    const early = [], deliver = (m) => frame.evaluate((x) => window.postMessage({ pluginMessage: x }, '*'), m);
+    figma = mockFigma((m) => { if (frame) deliver(m); else early.push(m); if (m.type === 'report') report(m); });
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'code.js'), 'utf8').replace(/enabled: false,\s*freePerMonth: \d+/, (m) => process.env.PLAN_LIMIT ? 'enabled: true, freePerMonth: ' + process.env.PLAN_LIMIT : m), { figma, __html__: '', console });
     await page.exposeFunction('toFigma', async (json) => { await figma.ui.onmessage(JSON.parse(json, (k, v) => (v && v.__b64 ? new Uint8Array(Buffer.from(v.__b64, 'base64')) : v))); });
     await page.evaluate((src) => {
       let q = Promise.resolve();
-      window.addEventListener('message', (e) => { const m = e.data && e.data.pluginMessage; if (m) { const j = JSON.stringify(m, (k, v) => (v instanceof Uint8Array ? { __b64: btoa(Array.from(v, (c) => String.fromCharCode(c)).join('')) } : v)); q = q.then(() => window.toFigma(j)); } });
+      window.addEventListener('message', (e) => { const m = e.data && e.data.pluginMessage; if (m) { const j = JSON.stringify(m, (k, v) => (v instanceof Uint8Array ? { __b64: btoa(Array.from(v, (c) => String.fromCharCode(c)).join('')) } : v)); q = q.then(() => window.toFigma(j)).catch((err) => console.error(err)); } });
       document.getElementById('p').src = 'data:text/html;charset=utf-8,' + encodeURIComponent(src);
     }, ui);
     await page.waitForTimeout(500);
     frame = page.frames().find((f) => f.url().startsWith('data:'));
+    early.splice(0).forEach(deliver);
     await frame.setInputFiles('#file', [file].concat(extra || []).map((f) => path.resolve(root, f)));
     if (!file.endsWith('.svg')) { await frame.fill('#width', String(width)); await page.waitForTimeout(450); } if (scripts) await frame.check('#scripts');
     await frame.click('#go');

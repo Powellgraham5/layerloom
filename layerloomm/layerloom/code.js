@@ -8,6 +8,45 @@
 
 figma.showUI(__html__, { width: 880, height: 680, themeColors: true });
 
+// ---------- free plan and Pro ----------
+
+/**
+ * Turn the free limit on with enabled: true. Put your payment page links and
+ * the public key printed by `node tools/make-key.js init` here first.
+ */
+const PLAN = {
+  enabled: false,
+  freePerMonth: 12,
+  price: '$5 a month or $25 one-time',
+  paystack: '',     // e.g. https://paystack.com/pay/layerloom-pro
+  flutterwave: '',  // e.g. https://flutterwave.com/pay/layerloom-pro
+  publicKey: ''     // from tools/make-key.js init
+};
+
+const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); };
+async function usage() {
+  const u = await figma.clientStorage.getAsync('usage');
+  return u && u.month === thisMonth() ? u : { month: thisMonth(), used: 0 };
+}
+async function planState() {
+  const u = await usage(), license = await figma.clientStorage.getAsync('license');
+  return {
+    type: 'plan', enabled: PLAN.enabled, limit: PLAN.freePerMonth, used: u.used, price: PLAN.price,
+    paystack: PLAN.paystack, flutterwave: PLAN.flutterwave, publicKey: PLAN.publicKey, license: license || null
+  };
+}
+/** Set by the window once it has checked the saved key's signature. */
+let pro = false;
+async function allowed() {
+  if (!PLAN.enabled || pro) return true;
+  return (await usage()).used < PLAN.freePerMonth;
+}
+async function used() {
+  if (!PLAN.enabled || pro) return;
+  const u = await usage(); u.used++;
+  await figma.clientStorage.setAsync('usage', u);
+}
+
 /** @type {Map<string, {family: string, styles: string[]}> | null} */
 let fontIndex = null;
 /** @type {Map<string, {font: FontName, swap: string}>} */
@@ -427,7 +466,18 @@ figma.ui.onmessage = async (msg) => {
     linked = new Map(); colorNames = {}; colorAnimated = new Set();
     return;
   }
+  if (msg.type === 'plan') { figma.ui.postMessage(await planState()); return; }
+  if (msg.type === 'pro') { pro = !!msg.on; return; }
+  if (msg.type === 'license') {
+    // The window checks the signature first; this only stores what passed.
+    if (msg.license) await figma.clientStorage.setAsync('license', msg.license); else await figma.clientStorage.deleteAsync('license');
+    pro = !!msg.license;
+    figma.ui.postMessage(await planState());
+    return;
+  }
+  if (msg.type === 'open') { if (/^https:\/\//.test(msg.url)) figma.openExternal(msg.url); return; }
   if (msg.type === 'build') {
+    if (!(await allowed())) { figma.ui.postMessage({ type: 'failed', limit: true, message: 'Free limit reached: ' + PLAN.freePerMonth + ' designs this month' }); return; }
     try {
       animated = [];
       Object.assign(colorNames, msg.tree.colorNames || {});
@@ -440,6 +490,7 @@ figma.ui.onmessage = async (msg) => {
       cursor.x += Math.ceil(root.width) + 80;
       batch.push(root);
       const moving = applyMotion(msg.tree.timeline);
+      await used();
       figma.ui.postMessage({ type: 'built', layers: count(root), animated: moving });
     } catch (e) {
       figma.ui.postMessage({ type: 'failed', message: String((e && e.message) || e) });
@@ -456,5 +507,6 @@ figma.ui.onmessage = async (msg) => {
       figma.viewport.scrollAndZoomIntoView(batch);
     }
     figma.ui.postMessage({ type: 'report', made: made, fonts: Array.from(substituted), problems: Array.from(problems) });
+    figma.ui.postMessage(await planState());
   }
 };
