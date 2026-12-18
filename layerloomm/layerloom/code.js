@@ -17,8 +17,8 @@ figma.showUI(__html__, { width: 880, height: 680, themeColors: true });
 const PLAN = {
   enabled: false,
   freePerMonth: 12,
-  price: '$5 a month or $25 one-time',
-  paystack: '',     // e.g. https://paystack.com/pay/layerloom-pro
+  price: '$25 one-time, charged in naira',
+  paystack: 'https://paystack.shop/pay/zhubw60pms',
   flutterwave: '',  // e.g. https://flutterwave.com/pay/layerloom-pro
   publicKey: ''     // from tools/make-key.js init
 };
