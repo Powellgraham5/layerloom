@@ -116,6 +116,7 @@
         <button id="all" type="button" hidden>Use this width for every design</button>
       </fieldset>
       <label class="check"><input id="scripts" type="checkbox"><span>Run the design's JavaScript<small>For React designs and others you trust.</small></span></label>
+      <label class="check"><input id="taps" type="checkbox" checked><span>Bring in tap states<small>Taps each button and adds what opens as a linked frame.</small></span></label>
       <label class="check"><input id="motion" type="checkbox" checked><span>Bring in animations<small>As keyframes in Figma Motion.</small></span></label>
       <label class="check"><input id="styles" type="checkbox" checked><span>Create styles<small>For colours and text used more than once.</small></span></label>
     </div>
@@ -1560,6 +1561,7 @@ var Extractor = (function () {
 
     function place(node, el, s) {
       var m = node.meta;
+      if (el.hasAttribute && el.hasAttribute('data-ll-tap') && node.tap === undefined) node.tap = +el.getAttribute('data-ll-tap');
       m.grow = px(s.flexGrow) > 0;
       m.z = s.zIndex === 'auto' ? 0 : +s.zIndex || 0;
       m.positioned = s.position !== 'static';
@@ -1576,6 +1578,9 @@ var Extractor = (function () {
           horizontal: !auto('left') && !auto('right') ? 'STRETCH' : auto('left') && !auto('right') ? 'MAX' : 'MIN',
           vertical: !auto('top') && !auto('bottom') ? 'STRETCH' : auto('top') && !auto('bottom') ? 'MAX' : 'MIN'
         };
+        // Pinned to both sides (a full-width bar or sheet): its size comes from the page, not its content.
+        if (node.constraints.horizontal === 'STRETCH') m.fixH = true;
+        if (node.constraints.vertical === 'STRETCH') m.fixV = true;
       }
       if (el.__rot) node.rotation = el.__rot;
       if (el.__motion) {
@@ -1840,7 +1845,9 @@ var Extractor = (function () {
       pageH = Math.max(doc.documentElement.scrollHeight, body.scrollHeight, 1);
       var contentH = Math.max(body.getBoundingClientRect().bottom + px(cs(body).marginBottom), 0);
       // Short designs shouldn't become a tall empty page.
-      if (contentH > 0 && contentH < vh && pageH <= vh && !doc.querySelector('[data-keep-height]')) pageH = Math.ceil(contentH);
+      // ...unless something pinned to the screen (a sheet, a bar) sits below the content.
+      var pinned = Array.prototype.some.call(body.querySelectorAll('*'), function (e) { var st = cs(e); if (st.position !== 'fixed' || st.display === 'none' || st.visibility !== 'visible') return false; var b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > contentH + 1; });
+      if (contentH > 0 && contentH < vh && pageH <= vh && !pinned && !doc.querySelector('[data-keep-height]')) pageH = Math.ceil(contentH);
       var node = visit(body);
       if (!node) node = blankFrame('Body', { x: 0, y: 0, w: w, h: 1 });
       var root = blankFrame(title, { x: 0, y: 0, w: w, h: pageH });
@@ -2308,15 +2315,100 @@ var Extractor = (function () {
     return item.name ? item.name.replace(/\.\w+$/, '') : t ? t[1].trim() : isSvg(item.text) ? 'SVG' : 'Design';
   }
 
-  function convert(item, width, scripts, motion, warn) {
+  // ---------- tap states: what a button shows when tapped, as linked frames ----------
+  var TAPS = 20;
+  function tappables(doc) {
+    var win = doc.defaultView, out = [];
+    if (!doc.body) return out;
+    var all = doc.body.querySelectorAll('*');
+    for (var i = 0; i < all.length && out.length < TAPS; i++) {
+      var el = all[i], tag = el.tagName.toLowerCase();
+      if (el.closest('svg') && tag !== 'svg' || el.disabled || el.closest('[aria-disabled="true"]')) continue;
+      var s = win.getComputedStyle(el), role = el.getAttribute('role') || '';
+      var parent = el.parentElement ? win.getComputedStyle(el.parentElement).cursor : '';
+      var can = /^(button|a|summary|label)$/.test(tag) || el.hasAttribute('onclick') || /^(button|tab|menuitem|switch|checkbox|radio|link|option)$/.test(role) || (s.cursor === 'pointer' && parent !== 'pointer');
+      if (!can || s.visibility !== 'visible') continue;
+      var r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      if (out.some(function (o) { return o.contains(el); })) continue;
+      out.push(el);
+    }
+    return out;
+  }
+  function markTaps(doc) {
+    var list = tappables(doc);
+    list.forEach(function (el, i) { el.setAttribute('data-ll-tap', i); });
+    // Taps stay on this page: no leaving it, no sending forms.
+    doc.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href]'); if (a && !/^#/.test(a.getAttribute('href'))) e.preventDefault(); }, true);
+    doc.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+    return list;
+  }
+  function pageSig(doc) {
+    if (!doc.body) return '';
+    return doc.body.innerHTML.replace(/ data-ll-tap="10\d\d"/g, '') + Array.prototype.map.call(doc.querySelectorAll('input,select,textarea'), function (i) { return i.checked + ':' + i.value; }).join(',');
+  }
+  function tapLabel(el, i) {
+    var t = (el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '').replace(/\s+/g, ' ').trim();
+    return t ? (t.length > 28 ? t.slice(0, 27) + '\u2026' : t) : 'Tap ' + (i + 1);
+  }
+  /** Tap each button on a fresh copy of the page; keep each new view it opens. */
+  function tapStates(src, width, scripts, title, count, baseSig, warn) {
+    var states = [], seen = {}; seen[baseSig] = 1;
+    var i = 0;
+    return (function next() {
+      if (i >= count) return states;
+      var at = i++;
+      return mount(src, width, scripts, null, null, false).then(function (f) {
+        var doc = f && f.contentDocument;
+        if (!doc) return;
+        var list = markTaps(doc), el = list[at];
+        if (!el) return;
+        var label = tapLabel(el, at);
+        el.click();
+        return (scripts ? settle(f) : wait(80)).then(function () {
+          // Popups that slide or fade in: show them where they end up.
+          try { doc.getAnimations().forEach(function (an) { try { if (an.effect && an.effect.getTiming().iterations !== Infinity) an.finish(); } catch (e) {} }); } catch (e) {}
+          var sig = pageSig(doc);
+          if (seen[sig]) return;
+          seen[sig] = 1;
+          // Buttons that only appeared now (like Close in a menu): find out which lead back.
+          var fresh = tappables(doc).filter(function (x) { return !x.hasAttribute('data-ll-tap'); }).slice(0, 6);
+          fresh.forEach(function (x, k) { x.setAttribute('data-ll-tap', 1000 + k); });
+          return Extractor.create(f.contentWindow, warn).run(title + ' \u2192 ' + label, false).then(function (tree) {
+            if (!hasContent(tree, true)) return;
+            var st = { tap: at, name: label, tree: tree, back: [] };
+            states.push(st);
+            return fresh.reduce(function (p, x, k) {
+              return p.then(function (stop) {
+                if (stop || !x.isConnected) return true;
+                x.click();
+                return (scripts ? settle(f) : wait(80)).then(function () {
+                  var now = pageSig(doc);
+                  if (now === baseSig) { st.back.push(1000 + k); return true; }
+                  return now !== sig; // something else opened: stop trying on this copy
+                });
+              });
+            }, Promise.resolve(false));
+          });
+        });
+      }).catch(function () {}).then(next);
+    })();
+  }
+
+  function convert(item, width, scripts, motion, warn, taps) {
     var svg = isSvg(item.text), page = svg ? null : ready(item), src = svg ? svgSource(item.text) : page.html;
     if (page && page.needsJs && !scripts) return Promise.reject(new Error('This design is filled in by JavaScript. Turn on "Run the design\u2019s JavaScript" and try again.'));
     if (page && page.missing.length) warn(missingNote(page.missing).replace(/\.$/, ''));
+    var count = 0, baseSig = '';
     return mount(src, width, scripts && !svg, null, null, motion && !svg).then(function (f) {
       var ex = Extractor.create(f.contentWindow, warn);
+      if (taps && !svg) { count = markTaps(f.contentDocument).length; baseSig = pageSig(f.contentDocument); }
       return svg ? ex.runSvg(titleOf(item)) : ex.run(titleOf(item), motion);
     }).then(function (tree) {
-      $('stage').remove();
+      if (!count) return tree;
+      return tapStates(src, width, scripts, titleOf(item), count, baseSig, warn).then(function (states) { if (states.length) tree.states = states; return tree; });
+    }).then(function (tree) {
+      if ($('stage')) $('stage').remove();
       if (tree.type === 'frame' && !hasContent(tree, true)) {
         throw new Error(/<script/i.test(item.text) && !scripts ? 'This design is drawn by JavaScript. Turn on "Run the design’s JavaScript" and try again.' : 'Nothing visible was found in this file.');
       }
@@ -2328,20 +2420,21 @@ var Extractor = (function () {
   $('go').onclick = function () {
     var list = files.slice(), warnings = {}, layers = 0, done = 0, errors = [], limited = false;
     if (plan && plan.enabled && !isPro && left() === 0) { upgrade(true); return; }
-    var scripts = $('scripts').checked, motion = $('motion').checked, moving = 0;
+    var scripts = $('scripts').checked, motion = $('motion').checked, taps = $('taps').checked, moving = 0, linked = 0;
     busy = true; status([]); refresh(); send({ type: 'start' });
     queue.then(function () { return list; }).then(function (l) { return l.reduce(function (p, item) {
       return p.then(function () {
         item.state = 'Converting…'; item.bad = false; refresh();
-        return convert(item, item.width || 390, scripts, motion, function (w) { warnings[w] = 1; })
+        return convert(item, item.width || 390, scripts, motion, function (w) { warnings[w] = 1; }, taps)
           .then(function (tree) { return ask({ type: 'build', tree: tree }); })
-          .then(function (r) { if (r.type === 'failed' && r.limit) { limited = true; item.state = 'Over free limit'; item.bad = true; return; } if (r.type === 'failed') throw new Error(r.message); layers += r.layers; moving += r.animated || 0; done++; item.state = r.layers + ' layers'; })
+          .then(function (r) { if (r.type === 'failed' && r.limit) { limited = true; item.state = 'Over free limit'; item.bad = true; return; } if (r.type === 'failed') throw new Error(r.message); layers += r.layers; moving += r.animated || 0; linked += r.states || 0; done++; item.state = r.layers + ' layers'; })
           .catch(function (e) { if ($('stage')) $('stage').remove(); item.state = 'Failed'; item.bad = true; errors.push((item.name ? item.name + ': ' : '') + e.message); });
       });
     }, Promise.resolve()); }).then(function () { return ask({ type: 'finish', styles: $('styles').checked }); }).then(function (r) {
       busy = false; refresh();
       var out = errors.map(function (e) { return ['bad', e]; });
       if (done) out.push(['', 'Added ' + (done > 1 ? done + ' screens, ' : '') + layers + ' layers.']);
+      if (linked) out.push(['', (linked > 1 ? linked + ' tap states were added as linked frames' : '1 tap state was added as a linked frame') + '. Press Present (\u25b6) to tap through.']);
       if (moving) out.push(['', moving + (moving > 1 ? ' layers have' : ' layer has') + ' animation. Switch the toolbar to Motion to play ' + (moving > 1 ? 'them' : 'it') + '.']);
       var md = r.made || { colors: 0, texts: 0 }, some = function (n, w) { return n + ' ' + w + (n > 1 ? ' styles' : ' style'); };
       if (md.colors || md.texts) out.push(['', 'Created ' + [md.colors && some(md.colors, 'colour'), md.texts && some(md.texts, 'text')].filter(Boolean).join(' and ') + '.']);

@@ -892,6 +892,7 @@ var Extractor = (function () {
 
     function place(node, el, s) {
       var m = node.meta;
+      if (el.hasAttribute && el.hasAttribute('data-ll-tap') && node.tap === undefined) node.tap = +el.getAttribute('data-ll-tap');
       m.grow = px(s.flexGrow) > 0;
       m.z = s.zIndex === 'auto' ? 0 : +s.zIndex || 0;
       m.positioned = s.position !== 'static';
@@ -908,6 +909,9 @@ var Extractor = (function () {
           horizontal: !auto('left') && !auto('right') ? 'STRETCH' : auto('left') && !auto('right') ? 'MAX' : 'MIN',
           vertical: !auto('top') && !auto('bottom') ? 'STRETCH' : auto('top') && !auto('bottom') ? 'MAX' : 'MIN'
         };
+        // Pinned to both sides (a full-width bar or sheet): its size comes from the page, not its content.
+        if (node.constraints.horizontal === 'STRETCH') m.fixH = true;
+        if (node.constraints.vertical === 'STRETCH') m.fixV = true;
       }
       if (el.__rot) node.rotation = el.__rot;
       if (el.__motion) {
@@ -1172,7 +1176,9 @@ var Extractor = (function () {
       pageH = Math.max(doc.documentElement.scrollHeight, body.scrollHeight, 1);
       var contentH = Math.max(body.getBoundingClientRect().bottom + px(cs(body).marginBottom), 0);
       // Short designs shouldn't become a tall empty page.
-      if (contentH > 0 && contentH < vh && pageH <= vh && !doc.querySelector('[data-keep-height]')) pageH = Math.ceil(contentH);
+      // ...unless something pinned to the screen (a sheet, a bar) sits below the content.
+      var pinned = Array.prototype.some.call(body.querySelectorAll('*'), function (e) { var st = cs(e); if (st.position !== 'fixed' || st.display === 'none' || st.visibility !== 'visible') return false; var b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > contentH + 1; });
+      if (contentH > 0 && contentH < vh && pageH <= vh && !pinned && !doc.querySelector('[data-keep-height]')) pageH = Math.ceil(contentH);
       var node = visit(body);
       if (!node) node = blankFrame('Body', { x: 0, y: 0, w: w, h: 1 });
       var root = blankFrame(title, { x: 0, y: 0, w: w, h: pageH });

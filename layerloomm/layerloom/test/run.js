@@ -169,7 +169,7 @@ function outline(n, d = 0) {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const ui = fs.readFileSync(path.join(root, 'ui.html'), 'utf8');
   const cases = process.argv.length > 2 ? process.argv.slice(2).map((a) => { const [f, w, s] = a.split(':'), [main, ...more] = f.split('+'); return [main, +w || 390, !!s, more]; })
-    : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390], ['test/claude-design.html', 800, true], ['test/counters-shortcuts.html', 600], ['test/dc-import.dc.html', 600, true, ['test/dc-base.dc.html']]];
+    : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390], ['test/claude-design.html', 800, true], ['test/counters-shortcuts.html', 600], ['test/taps.html', 390, true], ['test/dc-import.dc.html', 600, true, ['test/dc-base.dc.html']]];
   // Libraries the React sample links to, served from node_modules so the test runs offline.
   const libs = [[/tailwindcss/, '@tailwindcss/browser/dist/index.global.js'], [/react-dom/, 'react-dom/umd/react-dom.production.min.js'], [/react@/, 'react/umd/react.production.min.js'], [/babel/, '@babel/standalone/babel.min.js']];
   // The sample fonts, if installed, stand in for Google Fonts.
@@ -210,6 +210,7 @@ function outline(n, d = 0) {
     const base = path.basename(file).replace(/\.\w+$/, '');
     await page.screenshot({ path: path.join(out, base + '-window.png') });
     console.log(`\n${file} @${width}: ` + (await frame.textContent('#status')));
+    if (figma.currentPage.children.length > 1) { const walk = (n, out) => { if (n.reactions && n.reactions.length) out.push(n.name + ' -> ' + (figma.currentPage.children.find((c) => c.id === n.reactions[0].actions[0].destinationId) || {}).name); (n.children || []).forEach((c) => walk(c, out)); return out; }; figma.currentPage.children.forEach((c) => console.log('  frame "' + c.name + '" ' + c.width + 'x' + c.height + ': ' + walk(c, []).join(', '))); }
     const top = figma.currentPage.children.find((c) => c.name === path.basename(file).replace(/\.html?$/, '')) || figma.currentPage.children[0];
     if (!r || !top) { bad++; await page.close(); continue; }
     fs.writeFileSync(path.join(out, base + '.txt'), outline(top));
@@ -233,6 +234,10 @@ function outline(n, d = 0) {
       const p = px(i), q = px(j); let n = 0; for (let k = 0; k < p.length; k += 4) if (Math.abs(p[k] - q[k]) + Math.abs(p[k + 1] - q[k + 1]) + Math.abs(p[k + 2] - q[k + 2]) > 60) n++;
       return { pct: 100 * n / (w * h), sizes: [i.width, i.height, j.width, j.height] };
     }, [u.toString('base64'), v.toString('base64')]);
+    for (const [k, c] of figma.currentPage.children.filter((c) => c !== top).entries()) { // tap states, drawn for a look
+      const v = await browser.newPage({ viewport: { width: Math.ceil(c.width), height: Math.ceil(c.height) } }); await offline(v);
+      await v.setContent(`<!doctype html><style>${fonts}</style><body style="margin:0">${draw(c, null, figma.images)}`); await v.screenshot({ path: path.join(out, base + '-state' + (k + 1) + '.png') }); fs.writeFileSync(path.join(out, base + '-state' + (k + 1) + '.txt'), outline(c)); await v.close();
+    }
     const diff = await compare(pa, pb);
     if (diff) { console.log(`  different pixels: ${diff.pct.toFixed(2)}%   size ${diff.sizes.slice(0, 2)} vs ${diff.sizes.slice(2)}`); if (diff.pct > 5) bad++; }
     // ---------- play both and compare moments in time ----------

@@ -39,12 +39,14 @@ For the cleanest result, ask your AI tool for:
 - Colour and text styles for anything used more than once, named after the design's own CSS variables where it has them. Matching styles already in your file are reused
 - Animations as editable keyframes in Figma Motion: movement, rotation, scale, opacity, size and colour, with their timing, delays and easing
 - Claude Design exports (`.dc.html`), with JavaScript turned on
+- Tap states: what a button opens (a menu, a sheet, another tab) comes in as its own frame, linked with prototype taps so Present mode works like the design. Close buttons link back
 - Fades (CSS masks), dot and grid patterns
 - Embedded images, form fields, list bullets and `::before` / `::after` decorations
 
 ## Current limits
 
 - Repeated elements are not turned into components.
+- Tap states go one tap deep, for up to 20 buttons per design. Taps that need a real server (sign-in, loading data) show nothing new and are skipped.
 - If a design keeps its images in separate files, drop those files in as well, or drop the whole `.zip`. Images linked from websites are downloaded, if the site allows it.
 - Claude Design pages that are split across several component files are not supported yet. Single screens are.
 - Fonts that Figma doesn't have are swapped, and the plugin tells you which.

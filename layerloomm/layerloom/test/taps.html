@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Taps</title>
+<style>
+body{margin:0;font:16px system-ui,sans-serif;background:#f4f4f6}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px;background:#fff}
+.tabs{display:flex;gap:8px;padding:16px}
+.tab{padding:8px 14px;border-radius:20px;background:#e6e6ea;cursor:pointer}
+.tab.on{background:#111;color:#fff}
+.panel{margin:0 16px;padding:16px;background:#fff;border-radius:12px}
+.panel[hidden]{display:none}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:#fff;padding:24px;border-radius:16px 16px 0 0;box-shadow:0 -4px 20px #0002;display:none;animation:up .3s ease-out}
+.sheet.open{display:block}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+button{font:inherit;padding:10px 16px;border:0;border-radius:10px;background:#3b5bfd;color:#fff}
+</style></head>
+<body>
+<header><b>Inbox</b><button id="menu">Menu</button></header>
+<div class="tabs"><span class="tab on" data-t="a">Today</span><span class="tab" data-t="b">Later</span></div>
+<div class="panel" id="a">Three new messages</div>
+<div class="panel" id="b" hidden>Nothing for later</div>
+<div class="sheet" id="sheet"><p><b>Menu</b></p><p>Settings</p><button id="close">Close</button></div>
+<script>
+document.getElementById('menu').onclick=function(){document.getElementById('sheet').classList.add('open')};
+document.getElementById('close').onclick=function(){document.getElementById('sheet').classList.remove('open')};
+document.querySelectorAll('.tab').forEach(function(t){t.onclick=function(){document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x===t)});document.getElementById('a').hidden=t.dataset.t!=='a';document.getElementById('b').hidden=t.dataset.t!=='b';}});
+</script>
+</body></html>

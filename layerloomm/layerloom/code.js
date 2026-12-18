@@ -221,6 +221,47 @@ function applyVisuals(node, d) {
 const MIN = 0.01;
 const size = (v) => Math.max(MIN, v);
 
+let tapNodes = null; // [node, tap id] while a frame is built
+
+/** Build one page frame and place it in the row. Returns [frame, tapped layers]. */
+async function placeFrame(tree) {
+  tapNodes = [];
+  const root = await build(tree);
+  const taps = tapNodes; tapNodes = null;
+  figma.currentPage.appendChild(root);
+  if (tree.type === 'frame') applySizing(root, tree, false);
+  if (!cursor) cursor = { x: Math.round(figma.viewport.center.x - root.width / 2), y: Math.round(figma.viewport.center.y - Math.min(root.height, 900) / 2) };
+  root.x = cursor.x; root.y = cursor.y;
+  cursor.x += Math.ceil(root.width) + 80;
+  batch.push(root);
+  return [root, taps];
+}
+
+async function setTap(node, dest) {
+  const r = [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: dest.id, navigation: 'NAVIGATE', transition: { type: 'DISSOLVE', duration: 0.2, easing: { type: 'EASE_OUT' } }, preserveScrollPosition: false }] }];
+  if (typeof node.setReactionsAsync === 'function') await node.setReactionsAsync(r); else node.reactions = r;
+}
+
+/** Tap states: each becomes a frame, and the buttons link between them like in the browser. */
+async function buildStates(base, baseTaps, states) {
+  const byTap = new Map(), frames = [];
+  for (const st of states) {
+    animated = [];
+    const [f, taps] = await placeFrame(st.tree);
+    byTap.set(st.tap, f); frames.push([f, taps, st.tap, st.back || []]);
+  }
+  try {
+    for (const [node, t] of baseTaps) if (byTap.has(t)) await setTap(node, byTap.get(t));
+    for (const [, taps, own, back] of frames) for (const [node, t] of taps) {
+      if (t === own || back.includes(t)) await setTap(node, base); // tapping again, or Close, goes back
+      else if (byTap.has(t)) await setTap(node, byTap.get(t));
+    }
+    const start = figma.currentPage.flowStartingPoints || [];
+    if (!start.some((s) => s.nodeId === base.id)) figma.currentPage.flowStartingPoints = start.concat([{ nodeId: base.id, name: base.name }]);
+  } catch (e) { problems.add('Some tap links could not be added'); console.log(e); }
+  return frames.length;
+}
+
 async function build(d) {
   let node;
   if (d.type === 'text') node = await buildText(d);
@@ -231,6 +272,7 @@ async function build(d) {
     applyVisuals(node, d);
   } else node = await buildFrame(d);
   if (d.name) node.name = d.name;
+  if (d.tap !== undefined && tapNodes) tapNodes.push([node, d.tap]);
   if (d.opacity !== undefined) node.opacity = d.opacity;
   if (d.motion) {
     animated.push([node, d]);
@@ -494,16 +536,11 @@ figma.ui.onmessage = async (msg) => {
       animated = [];
       Object.assign(colorNames, msg.tree.colorNames || {});
       await loadLinked(msg.tree);
-      const root = await build(msg.tree);
-      figma.currentPage.appendChild(root);
-      if (msg.tree.type === 'frame') applySizing(root, msg.tree, false);
-      if (!cursor) cursor = { x: Math.round(figma.viewport.center.x - root.width / 2), y: Math.round(figma.viewport.center.y - Math.min(root.height, 900) / 2) };
-      root.x = cursor.x; root.y = cursor.y;
-      cursor.x += Math.ceil(root.width) + 80;
-      batch.push(root);
+      const [root, taps] = await placeFrame(msg.tree);
       const moving = applyMotion(msg.tree.timeline);
+      const states = msg.tree.states && msg.tree.states.length ? await buildStates(root, taps, msg.tree.states) : 0;
       await used();
-      figma.ui.postMessage({ type: 'built', layers: count(root), animated: moving });
+      figma.ui.postMessage({ type: 'built', layers: count(root), animated: moving, states: states });
     } catch (e) {
       figma.ui.postMessage({ type: 'failed', message: String((e && e.message) || e) });
     }
