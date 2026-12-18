@@ -18,7 +18,19 @@
  *      "lifetime":{"amount":4000000}}
  *     monthly/yearly use a Paystack plan code; lifetime uses an amount in kobo (₦40,000 = 4000000).
  *   PRO              KV namespace binding
+ *   PAYSTACK_WEBHOOK_SECRET  secret, optional  the whsec_... webhook secret, if your
+ *                    Paystack dashboard shows one (newer "Paystack-Signature" header)
+ *   PAYSTACK_IPS_ONLY        text, optional  "1" = only accept notices from Paystack's IPs
+ *
+ * Safety rules followed (from Paystack's docs):
+ *   - every notice must carry a valid signature, checked on the raw body
+ *   - every payment is re-checked with Paystack's verify API before Pro is given
+ *   - the same notice twice never adds time (deduped by payment reference)
+ *   - a paid user cannot start a checkout they don't need (no double charge)
+ *   - buying lifetime cancels the monthly subscription
  */
+
+const PAYSTACK_IPS = ['52.31.139.75', '52.49.173.169', '52.214.14.220'];
 
 const GRACE_DAYS = 4; // renewals can land a little late
 const DAY = 86400000;
@@ -72,13 +84,71 @@ async function paid(env, user, offerId, offer, data) {
   await env.PRO.put('user:' + user, JSON.stringify({ offer: offerId, until, email: data.customer && data.customer.email, refs, updated: Date.now() }));
 }
 
+/** Accepts the legacy x-paystack-signature (secret key) and the newer Paystack-Signature (whsec_ secret). */
+async function signed(request, env, body) {
+  const legacy = request.headers.get('x-paystack-signature');
+  if (legacy && same(await hmac512(env.PAYSTACK_SECRET, body), legacy)) return true;
+  const modern = request.headers.get('paystack-signature');
+  if (modern) {
+    const secrets = [env.PAYSTACK_WEBHOOK_SECRET, env.PAYSTACK_SECRET].filter(Boolean);
+    // Either a plain hex digest, or "t=...,v1=..." parts.
+    const parts = Object.fromEntries(modern.split(',').map((p) => p.trim().split('=')).filter((p) => p.length === 2));
+    for (const sec of secrets) {
+      if (same(await hmac512(sec, body), modern)) return true;
+      if (parts.v1 && parts.t && same(await hmac512(sec, parts.t + '.' + body), parts.v1)) return true;
+      if (parts.v1 && same(await hmac512(sec, body), parts.v1)) return true;
+    }
+  }
+  return false;
+}
+
+/** Ask Paystack directly whether this payment really succeeded. */
+async function verified(env, reference) {
+  if (!reference || !/^[\w.=-]{1,100}$/.test(reference)) return null;
+  try {
+    const d = await paystack(env, '/transaction/verify/' + encodeURIComponent(reference));
+    return d && d.status === 'success' ? d : null;
+  } catch (e) { return null; }
+}
+
+/** Lifetime bought: stop the monthly subscription so it never charges again. */
+async function cancelSubs(env, user) {
+  const subs = JSON.parse((await env.PRO.get('subs:' + user)) || '[]');
+  const left = [];
+  for (const s of subs) {
+    try { await paystack(env, '/subscription/disable', { code: s.code, token: s.token }); } catch (e) { left.push(s); }
+  }
+  await env.PRO.put('subs:' + user, JSON.stringify(left));
+}
+
 async function webhook(request, env) {
+  if (env.PAYSTACK_IPS_ONLY === '1' && !PAYSTACK_IPS.includes(request.headers.get('cf-connecting-ip') || '')) return new Response('forbidden', { status: 403 });
   const body = await request.text();
-  if (!same(await hmac512(env.PAYSTACK_SECRET, body), request.headers.get('x-paystack-signature') || '')) return new Response('bad signature', { status: 401 });
+  if (!(await signed(request, env, body))) return new Response('bad signature', { status: 401 });
   let event; try { event = JSON.parse(body); } catch (e) { return new Response('bad body', { status: 400 }); }
-  if (event.event !== 'charge.success') return new Response('ok');
-  const data = event.data || {}, all = offers(env);
-  if (data.status && data.status !== 'success') return new Response('ok');
+  const all = offers(env);
+
+  // Remember each user's subscriptions, so buying lifetime can cancel them.
+  if (event.event === 'subscription.create') {
+    const d = event.data || {}, code = d.customer && d.customer.customer_code;
+    const user = code && (await env.PRO.get('customer:' + code));
+    if (validUser(user || '') && d.subscription_code && d.email_token) {
+      const subs = JSON.parse((await env.PRO.get('subs:' + user)) || '[]').filter((s) => s.code !== d.subscription_code);
+      subs.push({ code: d.subscription_code, token: d.email_token });
+      await env.PRO.put('subs:' + user, JSON.stringify(subs.slice(-5)));
+      const rec = JSON.parse((await env.PRO.get('user:' + user)) || 'null');
+      if (rec && rec.until === null) await cancelSubs(env, user); // already lifetime
+    }
+    return new Response('ok');
+  }
+  if (event.event !== 'charge.success') return new Response('ok'); // failed renewals just let Pro run out
+  const sent = event.data || {};
+  if (sent.status && sent.status !== 'success') return new Response('ok');
+  const data = await verified(env, sent.reference);
+  if (!data) return new Response('not verified', { status: 500 }); // Paystack retries later
+  if (!data.metadata && sent.metadata) data.metadata = sent.metadata;
+  if (!data.customer && sent.customer) data.customer = sent.customer;
+  if (!data.plan && sent.plan) data.plan = sent.plan;
 
   // Which Figma user: from the checkout we made, or (for renewals) from the customer.
   const meta = typeof data.metadata === 'string' ? JSON.parse(data.metadata || '{}') : data.metadata || {};
@@ -92,6 +162,7 @@ async function webhook(request, env) {
   const want = all[offerId].amount;
   if (want && data.amount < want) return new Response('ok');
   await paid(env, user, offerId, all[offerId], data);
+  if (!all[offerId].days) await cancelSubs(env, user);
   return new Response('ok');
 }
 
@@ -100,6 +171,10 @@ async function checkout(request, env, origin) {
   const offer = offers(env)[b.offer];
   if (!validUser(b.user) || !offer) return json({ error: 'Unknown plan' }, 400);
   if (typeof b.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email) || b.email.length > 200) return json({ error: 'Enter a valid email address' }, 400);
+  // No double charge: refuse what the user already has.
+  const rec = JSON.parse((await env.PRO.get('user:' + b.user)) || 'null');
+  if (rec && rec.until === null) return json({ error: 'You already have Pro for life. Nothing to pay.', pro: true }, 409);
+  if (rec && offer.days && rec.until > Date.now()) return json({ error: 'Your Pro plan is already active and renews by itself.', pro: true }, 409);
   const tx = { email: b.email, callback_url: origin + '/done', metadata: { figma_user: b.user, offer: b.offer } };
   if (offer.plan) { tx.plan = offer.plan; tx.amount = offer.amount || 100; } // Paystack uses the plan's own amount
   else tx.amount = offer.amount;

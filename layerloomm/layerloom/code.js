@@ -24,6 +24,8 @@ const PLAN = {
     { id: 'lifetime', label: 'Pay $25 once' }  // or { id: 'yearly', label: 'Pay $X yearly' }
   ],
   price: 'Charged in naira by Paystack. Your bank converts it automatically.',
+  // Shown under the pay buttons. Edit to match how you run it.
+  terms: 'We keep only your email, Figma ID and payment reference, to switch Pro on. Paystack handles your card; we never see it. Cancel monthly anytime from your Paystack receipt email. Refunds: ask within 7 days of paying.',
   // Without a server: payment page links and keys from tools/make-key.js.
   paystack: 'https://paystack.shop/pay/zhubw60pms',        // one-time
   paystackMonthly: 'https://paystack.shop/pay/8ya6l-cf21',  // monthly
@@ -39,7 +41,7 @@ async function usage() {
 async function planState() {
   const u = await usage(), license = await figma.clientStorage.getAsync('license');
   return {
-    type: 'plan', enabled: PLAN.enabled, limit: PLAN.freePerMonth, used: u.used, price: PLAN.price,
+    type: 'plan', enabled: PLAN.enabled, limit: PLAN.freePerMonth, used: u.used, price: PLAN.price, terms: PLAN.terms,
     paystack: PLAN.paystack, paystackMonthly: PLAN.paystackMonthly, flutterwave: PLAN.flutterwave, publicKey: PLAN.publicKey, license: license || null,
     server: PLAN.server.replace(/\/+$/, ''), offers: PLAN.offers, user: figma.currentUser && figma.currentUser.id,
     cache: (await figma.clientStorage.getAsync('proCache')) || null

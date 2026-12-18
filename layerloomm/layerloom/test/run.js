@@ -158,7 +158,7 @@ function outline(n, d = 0) {
     const crypto = require('crypto'), kv = new Map(); let tx = null;
     const env = { PAYSTACK_SECRET: 'sk_test_x', OFFERS: JSON.stringify({ monthly: { plan: 'PLN_m', days: 31 }, lifetime: { amount: 4000000 } }), PRO: { get: async (k) => (kv.has(k) ? kv.get(k) : null), put: async (k, v) => { kv.set(k, v); } } };
     const real = global.fetch;
-    global.fetch = async (u, init) => { if (String(u).startsWith('https://api.paystack.co')) { tx = JSON.parse(init.body); return new Response(JSON.stringify({ status: true, data: { authorization_url: 'https://checkout.paystack.com/test' } })); } return real(u, init); };
+    global.fetch = async (u, init) => { if (String(u).startsWith('https://api.paystack.co/transaction/verify/')) return new Response(JSON.stringify({ status: true, data: { status: 'success', reference: 'r1', amount: 800000, metadata: tx.metadata, plan: { plan_code: tx.plan }, customer: { email: tx.email, customer_code: 'CUS_1' } } })); if (String(u).startsWith('https://api.paystack.co')) { tx = JSON.parse(init.body); return new Response(JSON.stringify({ status: true, data: { authorization_url: 'https://checkout.paystack.com/test' } })); } return real(u, init); };
     const call = (method, url, body, headers) => worker.fetch(new Request(url, { method, body: body || undefined, headers: headers || { 'content-type': 'application/json' } }), env);
     return { call, pay: async () => {
       if (!tx) return 'no checkout was started';

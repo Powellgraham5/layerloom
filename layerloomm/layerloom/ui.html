@@ -152,6 +152,7 @@
         <div id="offers"></div>
         <p id="wait" role="status"></p>
       </div>
+      <p id="terms" class="note" style="font-size:11px;text-align:left"></p>
       <div id="manual">
         <button id="payMonthly" class="primary" type="button" style="padding:8px 14px;width:100%">Pay monthly</button>
         <button id="payMain" class="primary" type="button" style="padding:8px 14px;width:100%">Pay once</button>
@@ -1980,29 +1981,36 @@ var Extractor = (function () {
     });
   }
   var polling = null;
+  var busy = false;
+  function lock(on) {
+    busy = on;
+    Array.prototype.forEach.call($('offers').querySelectorAll('button'), function (b) { b.disabled = on; });
+  }
   function startCheckout(offer) {
+    if (busy) return; // one checkout at a time, so nobody pays twice
     var email = $('email').value.trim(), wait = $('wait');
     wait.className = '';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { wait.className = 'bad'; wait.textContent = 'Enter your email first, for the receipt.'; $('email').focus(); return; }
-    wait.textContent = 'Opening Paystack\u2026';
+    wait.textContent = 'Opening Paystack\u2026'; lock(true);
     fetch(plan.server + '/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: plan.user, email: email, offer: offer }) })
       .then(function (r) { return r.json(); })
       .then(function (d) {
+        if (d.pro) { serverStatus().then(function (on) { if (on) setPro(true); }); }
         if (!d.url) throw new Error(d.error || 'Payment could not start');
         send({ type: 'open', url: d.url });
         wait.textContent = 'Finish paying in your browser. Pro switches on here by itself.';
         var tries = 0; clearInterval(polling);
         polling = setInterval(function () {
-          if (++tries > 225) { clearInterval(polling); wait.textContent = 'Still waiting. If you paid, reopen Layerloom in a minute.'; return; }
+          if (++tries > 225) { clearInterval(polling); lock(false); wait.textContent = 'Still waiting. If you paid, reopen Layerloom in a minute.'; return; }
           serverStatus().then(function (on) {
             if (!on) return;
-            clearInterval(polling); setPro(true);
+            clearInterval(polling); lock(false); setPro(true);
             wait.textContent = 'Pro is on. Thank you!';
             setTimeout(function () { $('upgrade').hidden = true; }, 1200);
           });
         }, 4000);
       })
-      .catch(function (e) { wait.className = 'bad'; wait.textContent = e.message === 'Failed to fetch' ? 'Could not reach the payment server. Check your internet and try again.' : e.message; });
+      .catch(function (e) { lock(false); wait.className = 'bad'; wait.textContent = e.message === 'Failed to fetch' ? 'Could not reach the payment server. Check your internet and try again.' : e.message; });
   }
   function left() { return plan ? Math.max(0, plan.limit - plan.used) : Infinity; }
   function showPlan() {
@@ -2032,12 +2040,14 @@ var Extractor = (function () {
         $('offers').append(b);
       });
     }
+    $('terms').textContent = plan.terms || '';
+    $('terms').hidden = !plan.terms;
     $('upgrade').hidden = false;
   }
   $('payMain').onclick = function () { send({ type: 'open', url: plan.paystack || plan.flutterwave }); };
   $('payMonthly').onclick = function () { send({ type: 'open', url: plan.paystackMonthly }); };
   $('payAlt').onclick = function () { send({ type: 'open', url: plan.flutterwave }); };
-  $('upClose').onclick = function () { $('upgrade').hidden = true; clearInterval(polling); $('wait').textContent = ''; };
+  $('upClose').onclick = function () { $('upgrade').hidden = true; clearInterval(polling); lock(false); $('wait').textContent = ''; };
   $('unlock').onclick = function () {
     var key = $('key').value.trim();
     checkKey(key, plan.publicKey).then(function (d) {
