@@ -67,8 +67,10 @@ function mockFigma(emit) {
   }
   const styles = ['Thin', 'Light', 'Regular', 'Medium', 'Semi Bold', 'Bold', 'Extra Bold', 'Italic', 'Semi Bold Italic', 'Bold Italic'];
   const figma = {
+    currentUser: { id: 'test-user', name: 'Test' },
+    clientStorage: (() => { const st = {}; return { getAsync: async (k) => st[k], setAsync: async (k, v) => { st[k] = JSON.parse(JSON.stringify(v)); }, deleteAsync: async (k) => { delete st[k]; } }; })(), openExternal() {},
     showUI() {}, ui: { postMessage: (m) => emit(m), onmessage: null }, viewport: { center: { x: 0, y: 0 }, scrollAndZoomIntoView() {} }, currentPage: new Node('FRAME'),
-    listAvailableFontsAsync: async () => ['Inter', 'Roboto Mono', 'Noto Serif'].flatMap((family) => styles.map((style) => ({ fontName: { family, style } }))),
+    listAvailableFontsAsync: async () => ['Inter', 'Roboto Mono', 'Noto Serif', 'Geist', 'Geist Mono'].flatMap((family) => styles.map((style) => ({ fontName: { family, style } }))),
     loadFontAsync: async (f) => { loaded.add(f.family + f.style); },
     createFrame: () => new Node('FRAME'), createRectangle: () => new Node('RECTANGLE'), createText: () => new Text(),
     createNodeFromSvg: (svg) => { const f = new Node('FRAME'); f.svg = svg; f.width = +/width="([\d.]+)/.exec(svg)[1]; f.height = +/height="([\d.]+)/.exec(svg)[1]; return f; },
@@ -87,7 +89,9 @@ function mockFigma(emit) {
 function draw(node, parent, images) {
   const rgba = (p) => `rgba(${p.color.r * 255},${p.color.g * 255},${p.color.b * 255},${p.opacity === undefined ? 1 : p.opacity})`;
   const auto = parent && parent.layoutMode && parent.layoutMode !== 'NONE' && node.layoutPositioning !== 'ABSOLUTE';
-  const s = ['box-sizing:border-box', 'flex-shrink:0', auto ? 'position:relative' : `position:absolute;left:${parent ? node.x : 0}px;top:${parent ? node.y : 0}px`];
+  let X = parent ? node.x : 0, Yy = parent ? node.y : 0;
+  if (node.rotation && !auto) { const t = -node.rotation * Math.PI / 180, hw = node.width / 2, hh = node.height / 2; X += hw * Math.cos(t) - hh * Math.sin(t) - hw; Yy += hw * Math.sin(t) + hh * Math.cos(t) - hh; }
+  const s = ['box-sizing:border-box', 'flex-shrink:0', auto ? 'position:relative' : `position:absolute;left:${X}px;top:${Yy}px`];
   const ph = parent && parent.layoutMode === 'HORIZONTAL';
   for (const [k, d, main] of [['_h', 'width', ph], ['_v', 'height', parent && !ph]]) {
     const v = node[k];
@@ -95,19 +99,21 @@ function draw(node, parent, images) {
     else if (v === 'HUG') s.push(`${d}:max-content`);
     else if (main) s.push(`flex:1 1 0;min-${d}:0`); else s.push('align-self:stretch');
   }
-  if (node.rotation) s.push(auto ? `rotate:${-node.rotation}deg` : `rotate:${-node.rotation}deg;transform-origin:0 0`);
+  if (node.rotation) s.push(`rotate:${-node.rotation}deg`);
   if (node.opacity < 1) s.push(`opacity:${node.opacity}`);
+  if (node.minWidth) s.push(`min-width:${node.minWidth}px`);
   const bg = [];
   const grad = (p, w, h) => {
     const stops = p.gradientStops.map((x) => `rgba(${x.color.r * 255},${x.color.g * 255},${x.color.b * 255},${x.color.a}) ${x.position * 100}%`).join(','), T = p.gradientTransform;
     if (p.type === 'GRADIENT_LINEAR') { const ux = T[0][0] / w, uy = T[0][1] / h; return `linear-gradient(${Math.atan2(ux, -uy)}rad,${stops})`; }
     const rx = w / (2 * T[0][0]), ry = h / (2 * T[1][1]); return `radial-gradient(${rx}px ${ry}px at ${(0.5 - T[0][2]) * 2 * rx}px ${(0.5 - T[1][2]) * 2 * ry}px,${stops})`;
   };
-  if (node.type !== 'TEXT') for (const p of [...node.fills].reverse()) bg.push(p.type === 'SOLID' ? `linear-gradient(${rgba(p)},${rgba(p)})` : p.type === 'IMAGE' ? `url(${images[p.imageHash]}) center/${p.scaleMode === 'FIT' ? 'contain' : 'cover'} no-repeat` : grad(p, node.width, node.height));
+  if (node.type !== 'TEXT') for (const p of [...node.fills].reverse()) bg.push(p.type === 'SOLID' ? `linear-gradient(${rgba(p)},${rgba(p)})` : p.scaleMode === 'TILE' ? `url(${images[p.imageHash]}) 0 0/${p.scalingFactor * Buffer.from(images[p.imageHash].split(',')[1], 'base64').readUInt32BE(16)}px auto repeat` : p.type === 'IMAGE' ? `url(${images[p.imageHash]}) center/${p.scaleMode === 'FIT' ? 'contain' : 'cover'} no-repeat` : grad(p, node.width, node.height));
   if (bg.length) s.push(`background:${bg.join(',')}`);
   if (node.topLeftRadius !== undefined) s.push(`border-radius:${node.topLeftRadius}px ${node.topRightRadius}px ${node.bottomRightRadius}px ${node.bottomLeftRadius}px`);
   const sh = node.effects.filter((e) => /SHADOW/.test(e.type)).map((e) => `${e.type === 'INNER_SHADOW' ? 'inset ' : ''}${e.offset.x}px ${e.offset.y}px ${e.radius}px ${e.spread}px rgba(${e.color.r * 255},${e.color.g * 255},${e.color.b * 255},${e.color.a})`);
   if (sh.length) s.push(`box-shadow:${sh.join(',')}`);
+  const soft = node.effects.find((e) => e.type === 'LAYER_BLUR'); if (soft) s.push(`filter:blur(${soft.radius / 2}px)`);
   if (node.clipsContent) s.push('overflow:hidden');
   let inner = '';
   if (node.svg) inner = node.svg.replace('<svg', '<svg style="display:block"');
@@ -129,7 +135,9 @@ function draw(node, parent, images) {
       if (node.layoutWrap === 'WRAP') s.push(`flex-wrap:wrap;gap:${node.counterAxisSpacing}px ${node.itemSpacing}px`);
       else if (node.itemSpacing >= 0) s.push(`gap:${node.itemSpacing}px`);
     }
-    inner = node.children.map((c, i) => { const neg = node.itemSpacing < 0 && i ? `<i style="margin-${node.layoutMode === 'HORIZONTAL' ? 'left' : 'top'}:${node.itemSpacing}px"></i>` : ''; return neg + draw(c, node, images); }).join('');
+    const fade = node.children.find((c) => c.isMask);
+    if (fade) s.push(`-webkit-mask-image:${grad(fade.fills[0], fade.width, fade.height)}`);
+    inner = node.children.filter((c) => !c.isMask).map((c, i) => { const neg = node.itemSpacing < 0 && i ? `<i style="margin-${node.layoutMode === 'HORIZONTAL' ? 'left' : 'top'}:${node.itemSpacing}px"></i>` : ''; return neg + draw(c, node, images); }).join('');
   }
   if (node.strokes.length) {
     const c = rgba(node.strokes[0]), w = node.strokeWeight !== undefined ? [0, 0, 0, 0].map(() => node.strokeWeight) : [node.strokeTopWeight, node.strokeRightWeight, node.strokeBottomWeight, node.strokeLeftWeight];
@@ -144,48 +152,79 @@ function outline(n, d = 0) {
 }
 
 (async () => {
+  // PRO_TEST=1: the real server/worker.js answers https://pro.test, with a fake store and a fake Paystack.
+  const pro = process.env.PRO_TEST ? await (async () => {
+    const { default: worker } = await import(path.join(root, 'server/worker.js'));
+    const crypto = require('crypto'), kv = new Map(); let tx = null;
+    const env = { PAYSTACK_SECRET: 'sk_test_x', OFFERS: JSON.stringify({ monthly: { plan: 'PLN_m', days: 31 }, lifetime: { amount: 4000000 } }), PRO: { get: async (k) => (kv.has(k) ? kv.get(k) : null), put: async (k, v) => { kv.set(k, v); } } };
+    const real = global.fetch;
+    global.fetch = async (u, init) => { if (String(u).startsWith('https://api.paystack.co/transaction/verify/')) return new Response(JSON.stringify({ status: true, data: { status: 'success', reference: 'r1', amount: 800000, metadata: tx.metadata, plan: { plan_code: tx.plan }, customer: { email: tx.email, customer_code: 'CUS_1' } } })); if (String(u).startsWith('https://api.paystack.co')) { tx = JSON.parse(init.body); return new Response(JSON.stringify({ status: true, data: { authorization_url: 'https://checkout.paystack.com/test' } })); } return real(u, init); };
+    const call = (method, url, body, headers) => worker.fetch(new Request(url, { method, body: body || undefined, headers: headers || { 'content-type': 'application/json' } }), env);
+    return { call, pay: async () => {
+      if (!tx) return 'no checkout was started';
+      const b = JSON.stringify({ event: 'charge.success', data: { status: 'success', reference: 'r1', amount: 800000, metadata: tx.metadata, plan: { plan_code: tx.plan }, customer: { email: tx.email, customer_code: 'CUS_1' } } });
+      return (await call('POST', 'https://pro.test/paystack', b, { 'x-paystack-signature': crypto.createHmac('sha512', 'sk_test_x').update(b).digest('hex') })).status;
+    } };
+  })() : null;
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const ui = fs.readFileSync(path.join(root, 'ui.html'), 'utf8');
-  const cases = process.argv.length > 2 ? process.argv.slice(2).map((a) => { const [f, w, s] = a.split(':'); return [f, +w || 390, !!s]; })
-    : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390]];
+  const cases = process.argv.length > 2 ? process.argv.slice(2).map((a) => { const [f, w, s] = a.split(':'), [main, ...more] = f.split('+'); return [main, +w || 390, !!s, more]; })
+    : [['examples/wallet-app.html', 390], ['examples/dashboard.html', 1440], ['examples/logo.svg', 390], ['test/scripted.html', 390, true], ['test/tricky.html', 390], ['test/react-tailwind.html', 390, true], ['examples/animated-onboarding.html', 390], ['test/motion.html', 390], ['test/claude-design.html', 800, true], ['test/counters-shortcuts.html', 600], ['test/taps.html', 390, true], ['test/dc-import.dc.html', 600, true, ['test/dc-base.dc.html']]];
   // Libraries the React sample links to, served from node_modules so the test runs offline.
   const libs = [[/tailwindcss/, '@tailwindcss/browser/dist/index.global.js'], [/react-dom/, 'react-dom/umd/react-dom.production.min.js'], [/react@/, 'react/umd/react.production.min.js'], [/babel/, '@babel/standalone/babel.min.js']];
-  const offline = (page) => page.route(/jsdelivr|unpkg|googleapis/, (r) => { const l = libs.find((x) => x[0].test(r.request().url())); return l ? r.fulfill({ path: [root, path.join(root, '..')].map((d) => path.join(d, 'node_modules', l[1])).find((f) => fs.existsSync(f)), contentType: 'text/javascript' }) : r.abort(); });
+  // The sample fonts, if installed, stand in for Google Fonts.
+  const face = (n, pkg, w) => { const f = [root, path.join(root, '..')].map((d) => path.join(d, `node_modules/@fontsource/${pkg}/files/${pkg}-latin-${w}-normal.woff2`)).find((x) => fs.existsSync(x)); return f ? `@font-face{font-family:'${n}';font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(f).toString('base64')})}` : ''; };
+  const fonts = [400, 500, 600, 700].map((w) => face('Geist', 'geist-sans', w)).join('') + [400, 500].map((w) => face('Geist Mono', 'geist-mono', w)).join('');
+  const offline = (page) => page.route(/jsdelivr|unpkg|googleapis/, (r) => { if (/fonts.googleapis/.test(r.request().url())) return r.fulfill({ contentType: 'text/css', body: fonts, headers: { 'access-control-allow-origin': '*' } }); const l = libs.find((x) => x[0].test(r.request().url())); return l ? r.fulfill({ path: [root, path.join(root, '..')].map((d) => path.join(d, 'node_modules', l[1])).find((f) => fs.existsSync(f)), contentType: 'text/javascript' }) : r.abort(); });
   let bad = 0;
-  for (const [file, width, scripts] of cases) {
+  for (const [file, width, scripts, extra] of cases) {
     const page = await browser.newPage({ viewport: { width: 880, height: 680 } });
     page.on('pageerror', (e) => console.log('  page error:', e.message));
     await page.route('http://plugin.test/', (r) => r.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': CSP }, body: '<body style="margin:0"><iframe id="p" style="border:0;width:880px;height:680px"></iframe>' }));
     await offline(page);
+    if (pro) await page.route('https://pro.test/**', async (r) => { const q = r.request(); const res = await pro.call(q.method(), q.url(), q.postData()); r.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) }); });
     await page.goto('http://plugin.test/');
     let frame, figma, report; const done = new Promise((r) => { report = r; });
-    figma = mockFigma((m) => { frame.evaluate((x) => window.postMessage({ pluginMessage: x }, '*'), m); if (m.type === 'report') report(m); });
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'code.js'), 'utf8'), { figma, __html__: '', console });
+    const early = [], deliver = (m) => frame.evaluate((x) => window.postMessage({ pluginMessage: x }, '*'), m);
+    figma = mockFigma((m) => { if (frame) deliver(m); else early.push(m); if (m.type === 'report') report(m); });
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'code.js'), 'utf8').replace(/enabled: (true|false),\s*freePerMonth: \d+/, (m) => process.env.PLAN_LIMIT ? 'enabled: true, freePerMonth: ' + process.env.PLAN_LIMIT : 'enabled: false, freePerMonth: 12').replace(/server: '[^']*',/, (m) => "server: '" + (pro ? 'https://pro.test' : '') + "',"), { figma, __html__: '', console });
     await page.exposeFunction('toFigma', async (json) => { await figma.ui.onmessage(JSON.parse(json, (k, v) => (v && v.__b64 ? new Uint8Array(Buffer.from(v.__b64, 'base64')) : v))); });
     await page.evaluate((src) => {
       let q = Promise.resolve();
-      window.addEventListener('message', (e) => { const m = e.data && e.data.pluginMessage; if (m) { const j = JSON.stringify(m, (k, v) => (v instanceof Uint8Array ? { __b64: btoa(Array.from(v, (c) => String.fromCharCode(c)).join('')) } : v)); q = q.then(() => window.toFigma(j)); } });
+      window.addEventListener('message', (e) => { const m = e.data && e.data.pluginMessage; if (m) { const j = JSON.stringify(m, (k, v) => (v instanceof Uint8Array ? { __b64: btoa(Array.from(v, (c) => String.fromCharCode(c)).join('')) } : v)); q = q.then(() => window.toFigma(j)).catch((err) => console.error(err)); } });
       document.getElementById('p').src = 'data:text/html;charset=utf-8,' + encodeURIComponent(src);
     }, ui);
     await page.waitForTimeout(500);
     frame = page.frames().find((f) => f.url().startsWith('data:'));
-    await frame.setInputFiles('#file', path.resolve(root, file));
+    early.splice(0).forEach(deliver);
+    await frame.setInputFiles('#file', [file].concat(extra || []).map((f) => path.resolve(root, f)));
     if (!file.endsWith('.svg')) { await frame.fill('#width', String(width)); await page.waitForTimeout(450); } if (scripts) await frame.check('#scripts');
     await frame.click('#go');
     const r = await Promise.race([done, new Promise((x) => setTimeout(() => x(null), 60000))]);
     await page.waitForTimeout(200);
+    if (pro) { // over the limit: pay from the upgrade screen, then "Paystack" confirms
+      await frame.fill('#email', 'buyer@example.com'); await frame.click('#offers button');
+      await page.waitForTimeout(800); console.log('  paystack notice -> ' + (await pro.pay())); await page.waitForTimeout(6000);
+      console.log('  after paying: ' + (await frame.textContent('#plan')) + ' | ' + (await frame.textContent('#wait')));
+    }
     const base = path.basename(file).replace(/\.\w+$/, '');
     await page.screenshot({ path: path.join(out, base + '-window.png') });
     console.log(`\n${file} @${width}: ` + (await frame.textContent('#status')));
-    const top = figma.currentPage.children[0];
+    if (figma.currentPage.children.length > 1) { const walk = (n, out) => { if (n.reactions && n.reactions.length) out.push(n.name + ' -> ' + (figma.currentPage.children.find((c) => c.id === n.reactions[0].actions[0].destinationId) || {}).name); (n.children || []).forEach((c) => walk(c, out)); return out; }; figma.currentPage.children.forEach((c) => console.log('  frame "' + c.name + '" ' + c.width + 'x' + c.height + ': ' + walk(c, []).join(', '))); }
+    const top = figma.currentPage.children.find((c) => c.name === path.basename(file).replace(/\.html?$/, '')) || figma.currentPage.children[0];
     if (!r || !top) { bad++; await page.close(); continue; }
     fs.writeFileSync(path.join(out, base + '.txt'), outline(top));
     if (file.endsWith('.svg')) { await page.close(); continue; }
     const a = await browser.newPage({ viewport: { width, height: width < 600 ? 844 : 900 } }), b = await browser.newPage({ viewport: { width: Math.ceil(top.width), height: 900 } });
     await offline(a);
-    await a.goto('file://' + path.resolve(root, file), { waitUntil: 'load' }); await a.waitForTimeout(scripts ? 1500 : 100); await a.evaluate(() => document.getAnimations().forEach((x) => { try { x.finish(); } catch (e) { x.cancel(); } }));
+    let ref = path.resolve(root, file);
+    if (/<x-dc/.test(fs.readFileSync(ref, 'utf8'))) { // no browser can open these alone, so compare with the filled-in page
+      const D = vm.runInNewContext(fs.readFileSync(path.join(root, 'src/design.js'), 'utf8') + ';Design', { TextDecoder });
+      const made = D.prepare(fs.readFileSync(ref, 'utf8'), file, new Map((extra || []).map((f) => [f, new Uint8Array(fs.readFileSync(path.resolve(root, f)))]))); ref = path.join(out, base + '-filled.html'); fs.writeFileSync(ref, made.html);
+    }
+    await a.goto('file://' + ref, { waitUntil: 'load' }); await a.waitForTimeout(scripts ? 1500 : 100); await a.evaluate(() => document.getAnimations().forEach((x) => { try { x.finish(); } catch (e) { x.pause(); x.currentTime = window.__pose || 0; } }));
     if (!file.endsWith('.svg')) { const h = Math.ceil(top.height); if (h > 900 || width < 600) await a.setViewportSize({ width, height: h }); }
-    await b.setContent(`<!doctype html><body style="margin:0">${draw(top, null, figma.images)}`);
+    await offline(b); await b.setContent(`<!doctype html><style>${fonts}</style><body style="margin:0">${draw(top, null, figma.images)}`);
     const clip = { x: 0, y: 0, width: Math.ceil(top.width), height: Math.ceil(top.height) };
     const pa = await a.screenshot({ path: path.join(out, base + '-original.png'), fullPage: true }), pb = await b.screenshot({ path: path.join(out, base + '-layers.png'), clip, fullPage: true });
     const compare = (u, v) => b.evaluate(async ([x, y]) => {
@@ -195,6 +234,10 @@ function outline(n, d = 0) {
       const p = px(i), q = px(j); let n = 0; for (let k = 0; k < p.length; k += 4) if (Math.abs(p[k] - q[k]) + Math.abs(p[k + 1] - q[k + 1]) + Math.abs(p[k + 2] - q[k + 2]) > 60) n++;
       return { pct: 100 * n / (w * h), sizes: [i.width, i.height, j.width, j.height] };
     }, [u.toString('base64'), v.toString('base64')]);
+    for (const [k, c] of figma.currentPage.children.filter((c) => c !== top).entries()) { // tap states, drawn for a look
+      const v = await browser.newPage({ viewport: { width: Math.ceil(c.width), height: Math.ceil(c.height) } }); await offline(v);
+      await v.setContent(`<!doctype html><style>${fonts}</style><body style="margin:0">${draw(c, null, figma.images)}`); await v.screenshot({ path: path.join(out, base + '-state' + (k + 1) + '.png') }); fs.writeFileSync(path.join(out, base + '-state' + (k + 1) + '.txt'), outline(c)); await v.close();
+    }
     const diff = await compare(pa, pb);
     if (diff) { console.log(`  different pixels: ${diff.pct.toFixed(2)}%   size ${diff.sizes.slice(0, 2)} vs ${diff.sizes.slice(2)}`); if (diff.pct > 5) bad++; }
     // ---------- play both and compare moments in time ----------

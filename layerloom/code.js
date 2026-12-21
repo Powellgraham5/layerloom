@@ -8,6 +8,57 @@
 
 figma.showUI(__html__, { width: 880, height: 680, themeColors: true });
 
+// ---------- free plan and Pro ----------
+
+/**
+ * Turn the free limit on with enabled: true. Put your payment page links and
+ * the public key printed by `node tools/make-key.js init` here first.
+ */
+const PLAN = {
+  enabled: true,
+  freePerMonth: 12,
+  // Your Cloudflare Worker (server/README.md). With it, paying unlocks Pro by itself.
+  server: 'https://layerloom-pro.ehigiatorpowell1.workers.dev',
+  offers: [
+    { id: 'monthly', label: 'Pay \u20a68,000 monthly' },
+    { id: 'lifetime', label: 'Pay \u20a640,000 once, Pro forever' }
+  ],
+  price: 'Charged in naira by Paystack. Your bank converts it automatically.',
+  // Shown under the pay buttons. Edit to match how you run it.
+  terms: 'We keep only your email, Figma ID and payment reference, to switch Pro on. Paystack handles your card; we never see it. Cancel monthly anytime from your Paystack receipt email. Refunds: ask within 7 days of paying.',
+  // Without a server: payment page links and keys from tools/make-key.js.
+  paystack: 'https://paystack.shop/pay/zhubw60pms',        // one-time
+  paystackMonthly: 'https://paystack.shop/pay/8ya6l-cf21',  // monthly
+  flutterwave: '',
+  publicKey: ''
+};
+
+const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); };
+async function usage() {
+  const u = await figma.clientStorage.getAsync('usage');
+  return u && u.month === thisMonth() ? u : { month: thisMonth(), used: 0 };
+}
+async function planState() {
+  const u = await usage(), license = await figma.clientStorage.getAsync('license');
+  return {
+    type: 'plan', enabled: PLAN.enabled, limit: PLAN.freePerMonth, used: u.used, price: PLAN.price, terms: PLAN.terms,
+    paystack: PLAN.paystack, paystackMonthly: PLAN.paystackMonthly, flutterwave: PLAN.flutterwave, publicKey: PLAN.publicKey, license: license || null,
+    server: PLAN.server.replace(/\/+$/, ''), offers: PLAN.offers, user: figma.currentUser && figma.currentUser.id,
+    cache: (await figma.clientStorage.getAsync('proCache')) || null
+  };
+}
+/** Set by the window once it has checked the saved key's signature. */
+let pro = false;
+async function allowed() {
+  if (!PLAN.enabled || pro) return true;
+  return (await usage()).used < PLAN.freePerMonth;
+}
+async function used() {
+  if (!PLAN.enabled || pro) return;
+  const u = await usage(); u.used++;
+  await figma.clientStorage.setAsync('usage', u);
+}
+
 /** @type {Map<string, {family: string, styles: string[]}> | null} */
 let fontIndex = null;
 /** @type {Map<string, {font: FontName, swap: string}>} */
@@ -112,7 +163,12 @@ function toPaints(fills) {
   return (fills || []).map((f) => {
     if (f.type !== 'IMAGE') return f;
     if (f.bytes) {
-      try { return { type: 'IMAGE', scaleMode: f.scaleMode, imageHash: figma.createImage(f.bytes).hash }; } catch (e) { problems.add('One or more images could not be read by Figma'); }
+      try {
+        /** @type {any} */
+        const paint = { type: 'IMAGE', scaleMode: f.scaleMode, imageHash: figma.createImage(f.bytes).hash };
+        if (f.scalingFactor) paint.scalingFactor = f.scalingFactor;
+        return paint;
+      } catch (e) { problems.add('One or more images could not be read by Figma'); }
     }
     if (f.url && linked.get(f.url)) return { type: 'IMAGE', scaleMode: f.scaleMode, imageHash: linked.get(f.url) };
     return { type: 'SOLID', color: { r: 0.85, g: 0.86, b: 0.88 } };
@@ -165,6 +221,47 @@ function applyVisuals(node, d) {
 const MIN = 0.01;
 const size = (v) => Math.max(MIN, v);
 
+let tapNodes = null; // [node, tap id] while a frame is built
+
+/** Build one page frame and place it in the row. Returns [frame, tapped layers]. */
+async function placeFrame(tree) {
+  tapNodes = [];
+  const root = await build(tree);
+  const taps = tapNodes; tapNodes = null;
+  figma.currentPage.appendChild(root);
+  if (tree.type === 'frame') applySizing(root, tree, false);
+  if (!cursor) cursor = { x: Math.round(figma.viewport.center.x - root.width / 2), y: Math.round(figma.viewport.center.y - Math.min(root.height, 900) / 2) };
+  root.x = cursor.x; root.y = cursor.y;
+  cursor.x += Math.ceil(root.width) + 80;
+  batch.push(root);
+  return [root, taps];
+}
+
+async function setTap(node, dest) {
+  const r = [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: dest.id, navigation: 'NAVIGATE', transition: { type: 'DISSOLVE', duration: 0.2, easing: { type: 'EASE_OUT' } }, preserveScrollPosition: false }] }];
+  if (typeof node.setReactionsAsync === 'function') await node.setReactionsAsync(r); else node.reactions = r;
+}
+
+/** Tap states: each becomes a frame, and the buttons link between them like in the browser. */
+async function buildStates(base, baseTaps, states) {
+  const byTap = new Map(), frames = [];
+  for (const st of states) {
+    animated = [];
+    const [f, taps] = await placeFrame(st.tree);
+    byTap.set(st.tap, f); frames.push([f, taps, st.tap, st.back || []]);
+  }
+  try {
+    for (const [node, t] of baseTaps) if (byTap.has(t)) await setTap(node, byTap.get(t));
+    for (const [, taps, own, back] of frames) for (const [node, t] of taps) {
+      if (t === own || back.includes(t)) await setTap(node, base); // tapping again, or Close, goes back
+      else if (byTap.has(t)) await setTap(node, byTap.get(t));
+    }
+    const start = figma.currentPage.flowStartingPoints || [];
+    if (!start.some((s) => s.nodeId === base.id)) figma.currentPage.flowStartingPoints = start.concat([{ nodeId: base.id, name: base.name }]);
+  } catch (e) { problems.add('Some tap links could not be added'); console.log(e); }
+  return frames.length;
+}
+
 async function build(d) {
   let node;
   if (d.type === 'text') node = await buildText(d);
@@ -175,6 +272,7 @@ async function build(d) {
     applyVisuals(node, d);
   } else node = await buildFrame(d);
   if (d.name) node.name = d.name;
+  if (d.tap !== undefined && tapNodes) tapNodes.push([node, d.tap]);
   if (d.opacity !== undefined) node.opacity = d.opacity;
   if (d.motion) {
     animated.push([node, d]);
@@ -217,6 +315,7 @@ async function buildFrame(d) {
   for (const c of d.children) {
     const node = await build(c);
     f.appendChild(node);
+    if (c.mask) attempt('A fade could not be applied', () => { node.isMask = true; });
     if (L && c.absolute) node.layoutPositioning = 'ABSOLUTE';
     if (!L || c.absolute) {
       position(node, c);
@@ -247,6 +346,8 @@ function applySizing(node, d, inFlow) {
   }
   // Text that fills its column still grows downwards.
   if (d.type === 'text' && inFlow && d.sizeH === 'FILL') node.textAutoResize = 'HEIGHT';
+  // ...but, like the browser, not narrower than its longest word.
+  if (d.type === 'text' && inFlow && d.sizeH === 'FILL' && d.minW > 0) attempt('Some text could not be given a minimum width', () => { node.minWidth = d.minW; });
 }
 
 async function buildText(d) {
@@ -419,20 +520,27 @@ figma.ui.onmessage = async (msg) => {
     linked = new Map(); colorNames = {}; colorAnimated = new Set();
     return;
   }
+  if (msg.type === 'plan') { figma.ui.postMessage(await planState()); return; }
+  if (msg.type === 'pro') { pro = !!msg.on; if (msg.cache) await figma.clientStorage.setAsync('proCache', msg.cache); return; }
+  if (msg.type === 'license') {
+    // The window checks the signature first; this only stores what passed.
+    if (msg.license) await figma.clientStorage.setAsync('license', msg.license); else await figma.clientStorage.deleteAsync('license');
+    pro = !!msg.license;
+    figma.ui.postMessage(await planState());
+    return;
+  }
+  if (msg.type === 'open') { if (/^https:\/\//.test(msg.url)) figma.openExternal(msg.url); return; }
   if (msg.type === 'build') {
+    if (!(await allowed())) { figma.ui.postMessage({ type: 'failed', limit: true, message: 'Free limit reached: ' + PLAN.freePerMonth + ' designs this month' }); return; }
     try {
       animated = [];
       Object.assign(colorNames, msg.tree.colorNames || {});
       await loadLinked(msg.tree);
-      const root = await build(msg.tree);
-      figma.currentPage.appendChild(root);
-      if (msg.tree.type === 'frame') applySizing(root, msg.tree, false);
-      if (!cursor) cursor = { x: Math.round(figma.viewport.center.x - root.width / 2), y: Math.round(figma.viewport.center.y - Math.min(root.height, 900) / 2) };
-      root.x = cursor.x; root.y = cursor.y;
-      cursor.x += Math.ceil(root.width) + 80;
-      batch.push(root);
+      const [root, taps] = await placeFrame(msg.tree);
       const moving = applyMotion(msg.tree.timeline);
-      figma.ui.postMessage({ type: 'built', layers: count(root), animated: moving });
+      const states = msg.tree.states && msg.tree.states.length ? await buildStates(root, taps, msg.tree.states) : 0;
+      await used();
+      figma.ui.postMessage({ type: 'built', layers: count(root), animated: moving, states: states });
     } catch (e) {
       figma.ui.postMessage({ type: 'failed', message: String((e && e.message) || e) });
     }
@@ -448,5 +556,6 @@ figma.ui.onmessage = async (msg) => {
       figma.viewport.scrollAndZoomIntoView(batch);
     }
     figma.ui.postMessage({ type: 'report', made: made, fonts: Array.from(substituted), problems: Array.from(problems) });
+    figma.ui.postMessage(await planState());
   }
 };

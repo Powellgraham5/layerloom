@@ -12,6 +12,23 @@
   /* left: files and settings */
   .side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
   .part { padding: 12px 16px; }
+  #plan { font-size: 11px; color: var(--muted); margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
+  #plan button { padding: 0; color: var(--accent); font-weight: 600; }
+  #plan .pro { background: var(--picked); color: var(--accent); font-weight: 700; border-radius: 4px; padding: 1px 6px; }
+  #upgrade { background: var(--bg); z-index: 5; gap: 8px; }
+  #upgrade > * { width: 100%; max-width: 320px; }
+  #upgrade .price { font-size: 13px; font-weight: 600; margin: 0 0 12px; }
+  #upgrade .alt { display: block; margin: 8px auto 0; color: var(--muted); text-decoration: underline; }
+  #upgrade textarea { flex: none; width: 100%; height: 64px; margin: 6px 0; font: 11px ui-monospace, monospace; resize: none; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: var(--bg); color: var(--text); }
+  #upgrade #srv, #upgrade #manual { display: flex; flex-direction: column; gap: 8px; }
+  #upgrade [hidden] { display: none !important; }
+  #email { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  #offers { display: flex; flex-direction: column; gap: 8px; }
+  #offers button { padding: 8px 14px; width: 100%; }
+  #wait { font-size: 12px; color: var(--muted); min-height: 16px; margin: 0; }
+  #wait.bad { color: var(--danger); }
+  #keyMsg { font-size: 11px; min-height: 14px; margin: 0; }
+  #keyMsg.bad { color: var(--danger); }
   .part + .part { border-top: 1px solid var(--line); }
   .title { display: flex; align-items: center; justify-content: space-between; min-height: 26px; font-weight: 600; }
   .list { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 12px; }
@@ -83,7 +100,7 @@
       <p class="none" id="none">Nothing added yet.</p>
       <ul class="files" id="files" hidden></ul>
       <div class="row"><button class="pick" type="button">Add files</button><button class="topaste" type="button">Paste code</button></div>
-      <input id="file" type="file" accept=".html,.htm,.svg" multiple hidden>
+      <input id="file" type="file" accept=".html,.htm,.svg,.zip,.png,.jpg,.jpeg,.gif,.webp,.css,.js" multiple hidden>
     </div>
     <div class="part">
       <fieldset>
@@ -99,11 +116,13 @@
         <button id="all" type="button" hidden>Use this width for every design</button>
       </fieldset>
       <label class="check"><input id="scripts" type="checkbox"><span>Run the design's JavaScript<small>For React designs and others you trust.</small></span></label>
+      <label class="check"><input id="taps" type="checkbox" checked><span>Bring in tap states<small>Taps each button and adds what opens as a linked frame.</small></span></label>
       <label class="check"><input id="motion" type="checkbox" checked><span>Bring in animations<small>As keyframes in Figma Motion.</small></span></label>
       <label class="check"><input id="styles" type="checkbox" checked><span>Create styles<small>For colours and text used more than once.</small></span></label>
     </div>
     <div class="part">
       <div id="status" role="status"></div>
+      <p id="plan" hidden></p>
       <button id="go" class="primary" type="button" disabled>Convert to layers</button>
     </div>
   </section>
@@ -112,7 +131,7 @@
     <div class="pane" id="pane"><div class="screen" id="screen" hidden></div></div>
     <div class="info"><span id="info"></span><button id="replay" type="button" hidden>Replay animation</button></div>
     <div class="msg" id="start">
-      <p class="big">Drop HTML or SVG files here</p>
+      <p class="big">Drop HTML, SVG or .zip files here</p>
       <p class="note">You'll see a preview before anything is added to your Figma file. You can add several screens at once.</p>
       <div class="row"><button class="pick primary" type="button">Choose files</button><button class="topaste" type="button">Paste code</button></div>
     </div>
@@ -125,6 +144,26 @@
       <textarea id="code" spellcheck="false"></textarea>
       <div class="row"><button id="cancel" type="button">Cancel</button><button id="addcode" class="primary" type="button" disabled>Add design</button></div>
     </div>
+    <div class="msg" id="upgrade" hidden>
+      <p class="big" id="upTitle">Get Layerloom Pro</p>
+      <p class="note">Unlimited designs every month. Everything else stays the same.</p>
+      <p class="price" id="upPrice"></p>
+      <div id="srv">
+        <input id="email" type="email" autocomplete="email" placeholder="Email for your receipt" aria-label="Email for your receipt">
+        <div id="offers"></div>
+        <p id="wait" role="status"></p>
+      </div>
+      <p id="terms" class="note" style="font-size:11px;text-align:left"></p>
+      <div id="manual">
+        <button id="payMonthly" class="primary" type="button" style="padding:8px 14px;width:100%">Pay monthly</button>
+        <button id="payMain" class="primary" type="button" style="padding:8px 14px;width:100%">Pay once</button>
+        <button id="payAlt" class="alt" type="button">Card not working? Pay another way</button>
+        <label for="key" style="display:block;margin-top:10px;font-size:12px;font-weight:600;text-align:left">Have a key? Paste it here</label>
+        <textarea id="key" spellcheck="false" placeholder="Your Layerloom Pro key"></textarea>
+        <p id="keyMsg" role="status"></p>
+      </div>
+      <div class="row"><button id="upClose" type="button">Not now</button><button id="unlock" class="primary" type="button">Unlock Pro</button></div>
+    </div>
   </section>
   <div id="drop">Drop to add</div>
   <div id="probe" aria-hidden="true"></div>
@@ -133,15 +172,176 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var files = [], current = null, pasting = false, busy = false, waiting = null;
+  var files = [], pool = new Map(), current = null, pasting = false, busy = false, waiting = null;
 
   // ---------- talking to Figma ----------
   function send(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
   function ask(msg) { return new Promise(function (res) { waiting = res; send(msg); }); }
   window.addEventListener('message', function (e) {
     var m = e.data && e.data.pluginMessage;
+    if (m && m.type === 'plan') { gotPlan(m); return; }
     if (m && waiting) { var w = waiting; waiting = null; w(m); }
   });
+
+  // ---------- free plan and Pro ----------
+  var plan = null, isPro = false;
+  function b64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  /** A key is base64url(details).base64url(signature), signed with the seller's private key. */
+  function checkKey(key, publicKey) {
+    var parts = String(key || '').trim().split('.');
+    if (parts.length !== 2 || !publicKey) return Promise.resolve(null);
+    var details; try { details = JSON.parse(new TextDecoder().decode(b64(parts[0]))); } catch (e) { return Promise.resolve(null); }
+    return Promise.resolve().then(function () { return verifyP256(b64(publicKey), b64(parts[1]), new TextEncoder().encode(parts[0])); })
+      .then(function (ok) { return ok && details.plan === 'pro' && (!details.exp || new Date(details.exp) > new Date()) ? details : null; })
+      .catch(function () { return null; });
+  }
+
+  /** SHA-256, written out because the plugin window may have no crypto.subtle. */
+  function sha256(bytes) {
+    var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var len = bytes.length, total = ((len + 9 + 63) >> 6) << 6, m = new Uint8Array(total), W = new Array(64), i, j;
+    m.set(bytes); m[len] = 0x80;
+    var bits = len * 8; for (i = 0; i < 4; i++) m[total - 1 - i] = (bits >>> (8 * i)) & 255;
+    m[total - 5] = Math.floor(len / 0x20000000) & 255;
+    function rot(x, n) { return (x >>> n) | (x << (32 - n)); }
+    for (j = 0; j < total; j += 64) {
+      for (i = 0; i < 16; i++) W[i] = (m[j + 4 * i] << 24) | (m[j + 4 * i + 1] << 16) | (m[j + 4 * i + 2] << 8) | m[j + 4 * i + 3];
+      for (i = 16; i < 64; i++) W[i] = (W[i - 16] + (rot(W[i - 15], 7) ^ rot(W[i - 15], 18) ^ (W[i - 15] >>> 3)) + W[i - 7] + (rot(W[i - 2], 17) ^ rot(W[i - 2], 19) ^ (W[i - 2] >>> 10))) | 0;
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var t1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0;
+        var t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H = [H[0] + a, H[1] + b, H[2] + c, H[3] + d, H[4] + e, H[5] + f, H[6] + g, H[7] + h].map(function (x) { return x | 0; });
+    }
+    var out = new Uint8Array(32); H.forEach(function (x, k) { out[4 * k] = x >>> 24; out[4 * k + 1] = (x >>> 16) & 255; out[4 * k + 2] = (x >>> 8) & 255; out[4 * k + 3] = x & 255; });
+    return out;
+  }
+  /** ECDSA P-256 signature check. spki: the public key as DER; sig: r||s, 64 bytes. */
+  function verifyP256(spki, sig, msg) {
+    var P = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'), N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+    var A = P - BigInt(3), Z = BigInt(0), ONE = BigInt(1), TWO = BigInt(2);
+    var G = [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')];
+    function num(b) { var h = '0x'; for (var i = 0; i < b.length; i++) h += (b[i] < 16 ? '0' : '') + b[i].toString(16); return b.length ? BigInt(h) : Z; }
+    function mod(x, m) { var r = x % m; return r < Z ? r + m : r; }
+    function inv(x, m) { var a = mod(x, m), b = m, u = ONE, v = Z; while (a > ONE) { var q = a / b, t = b; b = a % b; a = t; t = v; v = u - q * v; u = t; } return mod(u, m); }
+    function add(p1, p2) {
+      if (!p1) return p2; if (!p2) return p1;
+      var l;
+      if (p1[0] === p2[0]) { if (mod(p1[1] + p2[1], P) === Z) return null; l = mod((BigInt(3) * p1[0] * p1[0] + A) * inv(TWO * p1[1], P), P); }
+      else l = mod((p2[1] - p1[1]) * inv(p2[0] - p1[0], P), P);
+      var x = mod(l * l - p1[0] - p2[0], P);
+      return [x, mod(l * (p1[0] - x) - p1[1], P)];
+    }
+    function mul(k, pt) { var r = null; while (k > Z) { if (k & ONE) r = add(r, pt); pt = add(pt, pt); k >>= ONE; } return r; }
+    if (sig.length !== 64 || spki.length < 65 || spki[spki.length - 65] !== 4) return false;
+    var Q = [num(spki.slice(-64, -32)), num(spki.slice(-32))];
+    if (mod(Q[1] * Q[1] - (Q[0] * Q[0] * Q[0] + A * Q[0] + BigInt('0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b')), P) !== Z) return false;
+    var r = num(sig.slice(0, 32)), s = num(sig.slice(32));
+    if (r < ONE || r >= N || s < ONE || s >= N) return false;
+    var e = num(sha256(msg)), w = inv(s, N), R = add(mul(mod(e * w, N), G), mul(mod(r * w, N), Q));
+    return !!R && mod(R[0], N) === r;
+  }
+  function gotPlan(m) {
+    plan = m;
+    var keyCheck = m.license ? checkKey(m.license, m.publicKey) : Promise.resolve(null);
+    keyCheck.then(function (d) {
+      if (d) return true;
+      return m.server && m.user ? serverStatus() : false;
+    }).then(function (on) { setPro(on); });
+  }
+  function setPro(on, cache) { isPro = !!on; send({ type: 'pro', on: isPro, cache: cache }); showPlan(); }
+  /** Ask the Pro server. If it can't be reached, trust the last answer until it runs out. */
+  function serverStatus() {
+    return fetch(plan.server + '/status?user=' + encodeURIComponent(plan.user)).then(function (r) { return r.json(); }).then(function (s) {
+      var cache = { pro: !!s.pro, until: s.until === undefined ? 0 : s.until, checked: Date.now() };
+      send({ type: 'pro', on: !!s.pro, cache: cache }); plan.cache = cache;
+      return !!s.pro;
+    }).catch(function () {
+      var c = plan.cache;
+      return !!(c && c.pro && (c.until === null || c.until > Date.now()));
+    });
+  }
+  var polling = null;
+  var busy = false;
+  function lock(on) {
+    busy = on;
+    Array.prototype.forEach.call($('offers').querySelectorAll('button'), function (b) { b.disabled = on; });
+  }
+  function startCheckout(offer) {
+    if (busy) return; // one checkout at a time, so nobody pays twice
+    var email = $('email').value.trim(), wait = $('wait');
+    wait.className = '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { wait.className = 'bad'; wait.textContent = 'Enter your email first, for the receipt.'; $('email').focus(); return; }
+    wait.textContent = 'Opening Paystack\u2026'; lock(true);
+    fetch(plan.server + '/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: plan.user, email: email, offer: offer }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.pro) { serverStatus().then(function (on) { if (on) setPro(true); }); }
+        if (!d.url) throw new Error(d.error || 'Payment could not start');
+        send({ type: 'open', url: d.url });
+        wait.textContent = 'Finish paying in your browser. Pro switches on here by itself.';
+        var tries = 0; clearInterval(polling);
+        polling = setInterval(function () {
+          if (++tries > 225) { clearInterval(polling); lock(false); wait.textContent = 'Still waiting. If you paid, reopen Layerloom in a minute.'; return; }
+          serverStatus().then(function (on) {
+            if (!on) return;
+            clearInterval(polling); lock(false); setPro(true);
+            wait.textContent = 'Pro is on. Thank you!';
+            setTimeout(function () { $('upgrade').hidden = true; }, 1200);
+          });
+        }, 4000);
+      })
+      .catch(function (e) { lock(false); wait.className = 'bad'; wait.textContent = e.message === 'Failed to fetch' ? 'Could not reach the payment server. Check your internet and try again.' : e.message; });
+  }
+  function left() { return plan ? Math.max(0, plan.limit - plan.used) : Infinity; }
+  function showPlan() {
+    var el = $('plan');
+    el.hidden = !plan || !plan.enabled;
+    if (el.hidden) return;
+    el.textContent = '';
+    if (isPro) { var b = document.createElement('span'); b.className = 'pro'; b.textContent = 'PRO'; el.append(b, 'Unlimited designs'); return; }
+    var up = document.createElement('button'); up.type = 'button'; up.textContent = 'Upgrade'; up.onclick = function () { upgrade(); };
+    el.append(left() + ' of ' + plan.limit + ' free designs left this month \u00b7 ', up);
+  }
+  function upgrade(out) {
+    $('upTitle').textContent = out ? 'You\u2019ve used your ' + plan.limit + ' free designs this month' : 'Get Layerloom Pro';
+    $('upPrice').textContent = plan.price;
+    $('payMonthly').hidden = !plan.paystackMonthly; $('payMain').hidden = !plan.paystack; $('payAlt').hidden = !plan.flutterwave;
+    $('payMonthly').textContent = plan.paystack ? 'Pay monthly' : 'Pay with card';
+    $('payMain').textContent = plan.paystackMonthly ? 'Pay once' : 'Pay with card';
+    if (!plan.paystack && !plan.paystackMonthly && plan.flutterwave) { $('payAlt').hidden = true; $('payMain').hidden = false; }
+    $('keyMsg').textContent = ''; $('keyMsg').className = '';
+    var srv = !!(plan.server && plan.user);
+    $('srv').hidden = !srv; $('manual').hidden = srv;
+    if (srv) {
+      $('offers').textContent = '';
+      (plan.offers || []).forEach(function (o) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'primary'; b.textContent = o.label;
+        b.onclick = function () { startCheckout(o.id); };
+        $('offers').append(b);
+      });
+    }
+    $('terms').textContent = plan.terms || '';
+    $('terms').hidden = !plan.terms;
+    $('upgrade').hidden = false;
+  }
+  $('payMain').onclick = function () { send({ type: 'open', url: plan.paystack || plan.flutterwave }); };
+  $('payMonthly').onclick = function () { send({ type: 'open', url: plan.paystackMonthly }); };
+  $('payAlt').onclick = function () { send({ type: 'open', url: plan.flutterwave }); };
+  $('upClose').onclick = function () { $('upgrade').hidden = true; clearInterval(polling); lock(false); $('wait').textContent = ''; };
+  $('unlock').onclick = function () {
+    var key = $('key').value.trim();
+    checkKey(key, plan.publicKey).then(function (d) {
+      if (!d) { $('keyMsg').className = 'bad'; $('keyMsg').textContent = 'That key didn\u2019t work. Check you copied all of it.'; return; }
+      $('keyMsg').className = ''; $('keyMsg').textContent = 'Pro is on. Thank you!';
+      send({ type: 'license', license: key });
+      setTimeout(function () { $('upgrade').hidden = true; }, 900);
+    });
+  };
+  send({ type: 'plan' });
 
   // ---------- list of designs ----------
   function refresh() {
@@ -181,15 +381,41 @@
   }
   function addItems(list) {
     if (!list.length) return;
+    list.forEach(function (f) { var w = isSvg(f.text) ? 0 : ready(f).width; if (w) { f.width = w; f.chosen = true; } });
     files = files.concat(list); pasting = false; status([]); show(list[0]);
     list.slice(1).forEach(function (f) { guess(f); });
   }
+  /** Designs go in the list; anything else dropped with them is kept for pages that use it. */
   function add(list) {
     if (busy) return;
-    var ok = Array.prototype.filter.call(list, function (f) { return /\.(html?|svg)$/i.test(f.name); });
-    if (!ok.length) return status([['bad', 'Only .html and .svg files can be converted.']]);
-    Promise.all(ok.map(function (f) { return f.text().then(function (t) { return { name: f.name, text: t }; }); })).then(addItems);
+    var designs = [], extra = 0;
+    function take(name, bytes, files) {
+      if (/\.(html?|svg)$/i.test(name) && !(files && /(^|\/)(assets|vendor|images|img|icons|fonts)\//i.test(name))) designs.push({ name: name.split('/').pop(), path: name, text: new TextDecoder().decode(bytes), files: files });
+      else if (!files) { pool.set(name, bytes); extra++; }
+    }
+    Promise.all(Array.prototype.map.call(list, function (f) {
+      return f.arrayBuffer().then(function (b) {
+        if (!/\.zip$/i.test(f.name)) return take(f.name, new Uint8Array(b));
+        return Design.unzip(b).then(function (all) {
+          var map = new Map(); all.forEach(function (x) { map.set(x.path, x.bytes); });
+          all.forEach(function (x) { take(x.path, x.bytes, map); });
+        });
+      });
+    })).then(function () {
+      if (designs.length) return addItems(designs);
+      if (extra && files.length) { status([]); return show(current); }
+      status([['bad', extra ? 'Add the .html file that uses ' + (extra > 1 ? 'these files' : 'this file') + ' as well.' : 'No HTML or SVG designs were found.']]);
+    }).catch(function (e) { status([['bad', e.message]]); });
   }
+  /** The page with its separate files put back in. */
+  function ready(item) {
+    // Pool, the item's own zip, and the other designs in the list (one page can import another).
+    var all = new Map(pool), enc = new TextEncoder();
+    files.forEach(function (f) { if (f !== item && f.text) all.set(f.path || f.name, enc.encode(f.text)); });
+    if (item.files) item.files.forEach(function (b, p) { all.set(p, b); });
+    return Design.prepare(item.text, item.path || item.name || '', all);
+  }
+  function needsJs(item) { return /<x-dc[\s>]/i.test(item.text); }
   function addCode(text) {
     if (busy || !text.trim()) return;
     var t = titleOf({ text: text }), name = t === 'Design' || t === 'SVG' ? 'Pasted ' + (t === 'SVG' ? 'SVG' : 'design') : t, n = 2, base = name;
@@ -200,7 +426,7 @@
   document.querySelectorAll('.pick').forEach(function (b) { b.onclick = function () { $('file').click(); }; });
   document.querySelectorAll('.topaste').forEach(function (b) { b.onclick = function () { pasting = true; refresh(); $('code').focus(); }; });
   $('file').onchange = function () { add(this.files); this.value = ''; };
-  $('clear').onclick = function () { files = []; status([]); show(null); };
+  $('clear').onclick = function () { files = []; pool = new Map(); status([]); show(null); };
   $('cancel').onclick = function () { pasting = false; refresh(); };
   $('code').oninput = function () { $('addcode').disabled = !this.value.trim(); };
   $('addcode').onclick = function () { addCode($('code').value); };
@@ -232,9 +458,9 @@
   function guess(item) {
     if (isSvg(item.text)) return;
     queue = queue.then(function () {
-      if (item.chosen || files.indexOf(item) < 0 || item === current) return null;
+      if (item.chosen || needsJs(item) || files.indexOf(item) < 0 || item === current) return null;
       var box = $('probe');
-      return mount(item.text, 390, false, box).then(function (f) {
+      return mount(ready(item).html, 390, false, box).then(function (f) {
         if (f.contentDocument && tooWide(f.contentDocument, item)) { item.width = 1440; refresh(); }
         f.remove();
       }, function () { box.innerHTML = ''; });
@@ -260,7 +486,9 @@
     if (!item) return;
     $('info').textContent = 'Loading preview\u2026';
     var svg = isSvg(item.text), w = width, h = viewHeight(width);
-    mount(svg ? svgSource(item.text) : item.text, width, scripts && !svg, $('screen'), function (f) {
+    if (!svg && needsJs(item) && !scripts) return blank(true);
+    var page = svg ? null : ready(item);
+    mount(svg ? svgSource(item.text) : page.html, width, scripts && !svg, $('screen'), function (f) {
       // Size it before the content is ready so nothing jumps.
       if (!svg) fit(f, w, h);
       $('screen').hidden = false;
@@ -288,13 +516,15 @@
       var moves = []; try { moves = d.getAnimations(); } catch (e) { /* older engine */ }
       $('replay').hidden = svg || !(moves.length || /@keyframes|animate-|\.animate\(/.test(item.text));
       $('info').textContent = Math.round(w) + ' \u00d7 ' + Math.round(full) + (full > h + 1 ? '  \u00b7  Scroll to see the rest' : '');
+      if (page && page.missing.length && !$('status').textContent) status([['note', missingNote(page.missing)]]);
     });
   }
+  function missingNote(list) { return 'Missing ' + (list.length > 1 ? list.length + ' files' : 'file: ' + list[0]) + '. Drop ' + (list.length > 1 ? 'them' : 'it') + ' here, or drop the whole .zip.'; }
   function painted(d) { return Array.prototype.some.call(d.body.querySelectorAll('*'), function (e) { var r = e.getBoundingClientRect(), s = d.defaultView.getComputedStyle(e); return r.width > 1 && r.height > 1 && (s.backgroundImage !== 'none' || !/, 0\)$|transparent/.test(s.backgroundColor)); }); }
   function blank(needsJs) {
     $('screen').hidden = true; $('info').textContent = ''; $('need').hidden = false; $('enable').hidden = !needsJs;
     $('needTitle').textContent = needsJs ? 'This design needs JavaScript' : 'Nothing to preview';
-    $('needText').textContent = needsJs ? 'It draws itself with code, so it stays blank until you allow that. Only turn it on for designs you trust.' : 'No visible content was found in this design.';
+    $('needText').textContent = needsJs ? 'It fills itself in with code, so parts stay blank until you allow that. Only turn it on for designs you trust.' : 'No visible content was found in this design.';
   }
   function fit(f, w, h) {
     var p = $('pane'), k = Math.min(p.clientWidth / w, p.clientHeight / h, w < 200 ? 4 : 1), s = $('screen').style;
@@ -362,13 +592,100 @@
     return item.name ? item.name.replace(/\.\w+$/, '') : t ? t[1].trim() : isSvg(item.text) ? 'SVG' : 'Design';
   }
 
-  function convert(item, width, scripts, motion, warn) {
-    var svg = isSvg(item.text), src = svg ? svgSource(item.text) : item.text;
+  // ---------- tap states: what a button shows when tapped, as linked frames ----------
+  var TAPS = 20;
+  function tappables(doc) {
+    var win = doc.defaultView, out = [];
+    if (!doc.body) return out;
+    var all = doc.body.querySelectorAll('*');
+    for (var i = 0; i < all.length && out.length < TAPS; i++) {
+      var el = all[i], tag = el.tagName.toLowerCase();
+      if (el.closest('svg') && tag !== 'svg' || el.disabled || el.closest('[aria-disabled="true"]')) continue;
+      var s = win.getComputedStyle(el), role = el.getAttribute('role') || '';
+      var parent = el.parentElement ? win.getComputedStyle(el.parentElement).cursor : '';
+      var can = /^(button|a|summary|label)$/.test(tag) || el.hasAttribute('onclick') || /^(button|tab|menuitem|switch|checkbox|radio|link|option)$/.test(role) || (s.cursor === 'pointer' && parent !== 'pointer');
+      if (!can || s.visibility !== 'visible') continue;
+      var r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      if (out.some(function (o) { return o.contains(el); })) continue;
+      out.push(el);
+    }
+    return out;
+  }
+  function markTaps(doc) {
+    var list = tappables(doc);
+    list.forEach(function (el, i) { el.setAttribute('data-ll-tap', i); });
+    // Taps stay on this page: no leaving it, no sending forms.
+    doc.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href]'); if (a && !/^#/.test(a.getAttribute('href'))) e.preventDefault(); }, true);
+    doc.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+    return list;
+  }
+  function pageSig(doc) {
+    if (!doc.body) return '';
+    return doc.body.innerHTML.replace(/ data-ll-tap="10\d\d"/g, '') + Array.prototype.map.call(doc.querySelectorAll('input,select,textarea'), function (i) { return i.checked + ':' + i.value; }).join(',');
+  }
+  function tapLabel(el, i) {
+    var t = (el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '').replace(/\s+/g, ' ').trim();
+    return t ? (t.length > 28 ? t.slice(0, 27) + '\u2026' : t) : 'Tap ' + (i + 1);
+  }
+  /** Tap each button on a fresh copy of the page; keep each new view it opens. */
+  function tapStates(src, width, scripts, title, count, baseSig, warn) {
+    var states = [], seen = {}; seen[baseSig] = 1;
+    var i = 0;
+    return (function next() {
+      if (i >= count) return states;
+      var at = i++;
+      return mount(src, width, scripts, null, null, false).then(function (f) {
+        var doc = f && f.contentDocument;
+        if (!doc) return;
+        var list = markTaps(doc), el = list[at];
+        if (!el) return;
+        var label = tapLabel(el, at);
+        el.click();
+        return (scripts ? settle(f) : wait(80)).then(function () {
+          // Popups that slide or fade in: show them where they end up.
+          try { doc.getAnimations().forEach(function (an) { try { if (an.effect && an.effect.getTiming().iterations !== Infinity) an.finish(); } catch (e) {} }); } catch (e) {}
+          var sig = pageSig(doc);
+          if (seen[sig]) return;
+          seen[sig] = 1;
+          // Buttons that only appeared now (like Close in a menu): find out which lead back.
+          var fresh = tappables(doc).filter(function (x) { return !x.hasAttribute('data-ll-tap'); }).slice(0, 6);
+          fresh.forEach(function (x, k) { x.setAttribute('data-ll-tap', 1000 + k); });
+          return Extractor.create(f.contentWindow, warn).run(title + ' \u2192 ' + label, false).then(function (tree) {
+            if (!hasContent(tree, true)) return;
+            var st = { tap: at, name: label, tree: tree, back: [] };
+            states.push(st);
+            return fresh.reduce(function (p, x, k) {
+              return p.then(function (stop) {
+                if (stop || !x.isConnected) return true;
+                x.click();
+                return (scripts ? settle(f) : wait(80)).then(function () {
+                  var now = pageSig(doc);
+                  if (now === baseSig) { st.back.push(1000 + k); return true; }
+                  return now !== sig; // something else opened: stop trying on this copy
+                });
+              });
+            }, Promise.resolve(false));
+          });
+        });
+      }).catch(function () {}).then(next);
+    })();
+  }
+
+  function convert(item, width, scripts, motion, warn, taps) {
+    var svg = isSvg(item.text), page = svg ? null : ready(item), src = svg ? svgSource(item.text) : page.html;
+    if (page && page.needsJs && !scripts) return Promise.reject(new Error('This design is filled in by JavaScript. Turn on "Run the design\u2019s JavaScript" and try again.'));
+    if (page && page.missing.length) warn(missingNote(page.missing).replace(/\.$/, ''));
+    var count = 0, baseSig = '';
     return mount(src, width, scripts && !svg, null, null, motion && !svg).then(function (f) {
       var ex = Extractor.create(f.contentWindow, warn);
+      if (taps && !svg) { count = markTaps(f.contentDocument).length; baseSig = pageSig(f.contentDocument); }
       return svg ? ex.runSvg(titleOf(item)) : ex.run(titleOf(item), motion);
     }).then(function (tree) {
-      $('stage').remove();
+      if (!count) return tree;
+      return tapStates(src, width, scripts, titleOf(item), count, baseSig, warn).then(function (states) { if (states.length) tree.states = states; return tree; });
+    }).then(function (tree) {
+      if ($('stage')) $('stage').remove();
       if (tree.type === 'frame' && !hasContent(tree, true)) {
         throw new Error(/<script/i.test(item.text) && !scripts ? 'This design is drawn by JavaScript. Turn on "Run the design’s JavaScript" and try again.' : 'Nothing visible was found in this file.');
       }
@@ -378,26 +695,30 @@
   function hasContent(n, top) { return (!top && (n.type !== 'frame' || (n.fills && n.fills.length) || n.strokes)) || (n.children || []).some(function (c) { return hasContent(c); }); }
 
   $('go').onclick = function () {
-    var list = files.slice(), warnings = {}, layers = 0, done = 0, errors = [];
-    var scripts = $('scripts').checked, motion = $('motion').checked, moving = 0;
+    var list = files.slice(), warnings = {}, layers = 0, done = 0, errors = [], limited = false;
+    if (plan && plan.enabled && !isPro && left() === 0) { upgrade(true); return; }
+    var scripts = $('scripts').checked, motion = $('motion').checked, taps = $('taps').checked, moving = 0, linked = 0;
     busy = true; status([]); refresh(); send({ type: 'start' });
     queue.then(function () { return list; }).then(function (l) { return l.reduce(function (p, item) {
       return p.then(function () {
         item.state = 'Converting…'; item.bad = false; refresh();
-        return convert(item, item.width || 390, scripts, motion, function (w) { warnings[w] = 1; })
+        return convert(item, item.width || 390, scripts, motion, function (w) { warnings[w] = 1; }, taps)
           .then(function (tree) { return ask({ type: 'build', tree: tree }); })
-          .then(function (r) { if (r.type === 'failed') throw new Error(r.message); layers += r.layers; moving += r.animated || 0; done++; item.state = r.layers + ' layers'; })
+          .then(function (r) { if (r.type === 'failed' && r.limit) { limited = true; item.state = 'Over free limit'; item.bad = true; return; } if (r.type === 'failed') throw new Error(r.message); layers += r.layers; moving += r.animated || 0; linked += r.states || 0; done++; item.state = r.layers + ' layers'; })
           .catch(function (e) { if ($('stage')) $('stage').remove(); item.state = 'Failed'; item.bad = true; errors.push((item.name ? item.name + ': ' : '') + e.message); });
       });
     }, Promise.resolve()); }).then(function () { return ask({ type: 'finish', styles: $('styles').checked }); }).then(function (r) {
       busy = false; refresh();
       var out = errors.map(function (e) { return ['bad', e]; });
       if (done) out.push(['', 'Added ' + (done > 1 ? done + ' screens, ' : '') + layers + ' layers.']);
+      if (linked) out.push(['', (linked > 1 ? linked + ' tap states were added as linked frames' : '1 tap state was added as a linked frame') + '. Press Present (\u25b6) to tap through.']);
       if (moving) out.push(['', moving + (moving > 1 ? ' layers have' : ' layer has') + ' animation. Switch the toolbar to Motion to play ' + (moving > 1 ? 'them' : 'it') + '.']);
       var md = r.made || { colors: 0, texts: 0 }, some = function (n, w) { return n + ' ' + w + (n > 1 ? ' styles' : ' style'); };
       if (md.colors || md.texts) out.push(['', 'Created ' + [md.colors && some(md.colors, 'colour'), md.texts && some(md.texts, 'text')].filter(Boolean).join(' and ') + '.']);
       if (r.fonts.length) out.push(['note', 'Fonts not in Figma were swapped: ' + r.fonts.join(', ') + '.']);
+      if (Object.keys(warnings).some(function (w) { return /^Missing/.test(w); })) Object.keys(warnings).forEach(function (w) { if (/^Some images are separate/.test(w)) delete warnings[w]; });
       Object.keys(warnings).concat(r.problems).forEach(function (w) { out.push(['note', w + '.']); });
+      if (limited) { out.unshift(['bad', 'Some designs were not converted: the free plan includes ' + plan.limit + ' a month.']); upgrade(true); }
       status(out);
     });
   };
