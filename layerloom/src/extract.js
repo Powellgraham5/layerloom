@@ -415,7 +415,7 @@ var Extractor = (function () {
     var main = L.dir, cross = main === 'H' ? 'V' : 'H';
     var pm = main === 'H' ? sh : sv, pc = main === 'H' ? sv : sh, A = AX[main];
     var flow = node.children.filter(function (c) { return !c.absolute; }), definer = null;
-    if (pc === 'HUG') definer = flow.slice().sort(function (a, b) { return b[A.cl] - a[A.cl]; })[0];
+    if (pc === 'HUG') definer = flow.slice().sort(function (a, b) { var d = b[A.cl] - a[A.cl]; return Math.abs(d) > TOL || cross === 'V' ? d : (b.ink || b.w) - (a.ink || a.w); })[0];
     node.children.forEach(function (c) {
       var m = natural(c, main), x = natural(c, cross);
       if (!c.absolute) {
@@ -463,7 +463,10 @@ var Extractor = (function () {
             rot = Math.atan2(v[1], v[0]) * 180 / Math.PI;
             if (Math.abs(rot) > 0.1) {
               var sx = Math.sqrt(v[0] * v[0] + v[1] * v[1]), sy = Math.sqrt(v[2] * v[2] + v[3] * v[3]);
-              el.style.setProperty('transform', 'matrix(' + [sx, 0, 0, sy, v[4], v[5]].join(',') + ')', 'important');
+              // Figma turns layers about their centre, so allow for another turning point.
+              var og = s.transformOrigin.split(' ').map(px), ox = og[0] - el.offsetWidth / 2 || 0, oy = og[1] - el.offsetHeight / 2 || 0;
+              var tx = v[4] - (v[0] * ox + v[2] * oy) + sx * ox, ty = v[5] - (v[1] * ox + v[3] * oy) + sy * oy;
+              el.style.setProperty('transform', 'matrix(' + [sx, 0, 0, sy, tx, ty].join(',') + ')', 'important');
               el.__rot = rot;
             }
           }
@@ -475,12 +478,77 @@ var Extractor = (function () {
       });
     }
 
+    /** Value a counter has at this pseudo-element, from counter-set / counter-reset nearby. */
+    function counterValue(name, p, el) {
+      function find(list, def) {
+        var parts = (list || 'none').trim().split(/\s+/);
+        for (var i = 0; i < parts.length; i++) if (parts[i] === name) { var v = parseInt(parts[i + 1], 10); return isNaN(v) ? (def || 0) : v; }
+        return null;
+      }
+      // Only counters set right here: ones that count across siblings (list numbers) stay skipped.
+      var s = cs(el), v = find(p.counterSet);
+      if (v === null) v = find(p.counterReset);
+      if (v === null) { v = find(s.counterSet); if (v === null) v = find(s.counterReset); if (v !== null && find(s.counterIncrement) !== null) v += find(s.counterIncrement, 1); }
+      if (v !== null && find(p.counterIncrement) !== null) v += find(p.counterIncrement, 1);
+      return v;
+    }
+    var counterStyles = null;
+    function formatCounter(n, style) {
+      style = style || 'decimal';
+      if (counterStyles === null) {
+        counterStyles = {};
+        Array.prototype.forEach.call(doc.styleSheets, function (sh) {
+          var rules; try { rules = sh.cssRules; } catch (e) { return; }
+          Array.prototype.forEach.call(rules || [], function (r) { if (r.type === 11 || r.constructor && r.constructor.name === 'CSSCounterStyleRule') counterStyles[r.name] = r; });
+        });
+      }
+      var pad = 0, padChar = '0', rule = counterStyles[style];
+      if (rule) {
+        var pm = (rule.pad || '').match(/(\d+)\s*(?:"([^"]*)"|'([^']*)')?/);
+        if (pm) { pad = +pm[1]; padChar = pm[2] !== undefined ? pm[2] : pm[3] !== undefined ? pm[3] : '0'; }
+        var sys = (rule.system || '').match(/extends\s+([\w-]+)/);
+        style = sys ? sys[1] : rule.system && rule.system !== 'extends' ? '' : 'decimal';
+        if (!style) return null;
+      }
+      var neg = n < 0, a = Math.abs(n), out;
+      if (style === 'decimal' || style === 'decimal-leading-zero') out = String(a);
+      else if (/^(lower|upper)-(alpha|latin)$/.test(style)) { out = ''; for (var k = a; k > 0; k = Math.floor((k - 1) / 26)) out = String.fromCharCode(97 + (k - 1) % 26) + out; out = out || String(a); }
+      else if (/^(lower|upper)-roman$/.test(style) && a > 0 && a < 4000) {
+        out = ''; [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].forEach(function (q) { while (a >= q[0]) { out += q[1]; a -= q[0]; } });
+      } else if (style === 'none') out = '';
+      else return null;
+      if (/^upper/.test(style)) out = out.toUpperCase();
+      if (style === 'decimal-leading-zero') pad = Math.max(pad, 2);
+      while (out.length < pad && padChar) out = padChar + out;
+      return (neg ? '-' : '') + out;
+    }
+    /** Text of content built from strings and counter() calls, or null when it can't be worked out. */
+    function counterText(content, p, el) {
+      var re = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|counter\(\s*([\w-]+)\s*(?:,\s*([\w-]+)\s*)?\)|(\S+)/g, out = '', m;
+      while ((m = re.exec(content))) {
+        if (m[1] !== undefined || m[2] !== undefined) out += (m[1] !== undefined ? m[1] : m[2]).replace(/\\(["'\\])/g, '$1');
+        else if (m[3]) {
+          var v = counterValue(m[3], p, el), f = v === null ? null : formatCounter(v, m[4]);
+          if (f === null) return null;
+          out += f;
+        } else return null; // counters(), attr() and friends
+      }
+      return out;
+    }
+
     function realisePseudo(el, which) {
       var p = cs(el, which), content = p.content;
       if (!content || content === 'none' || content === 'normal' || p.display === 'none') return;
-      var text = '', m = content.match(/"(?:[^"\\]|\\.)*"/g);
-      if (m) text = m.map(function (q) { return q.slice(1, -1).replace(/\\(["\\])/g, '$1'); }).join('');
-      else if (!/^["']/.test(content)) return; // images and counters
+      var text = '';
+      if (/^\s*(url|image|linear-gradient|radial-gradient|attr)\(/.test(content) && !/counter/.test(content)) return; // images
+      if (/counters?\(/.test(content)) {
+        text = counterText(content, p, el);
+        if (text === null) return;
+      } else {
+        var m = content.match(/"(?:[^"\\]|\\.)*"/g);
+        if (m) text = m.map(function (q) { return q.slice(1, -1).replace(/\\(["\\])/g, '$1'); }).join('');
+        else if (!/^["']/.test(content)) return;
+      }
       var kids = Array.prototype.slice.call(el.children), before = kids.map(function (k) { return rectOf(k.getBoundingClientRect()); });
       var box0 = rectOf(el.getBoundingClientRect());
       var span = doc.createElement('span'), css = '';
@@ -531,7 +599,7 @@ var Extractor = (function () {
         }
         if (ready) return use(ready, ready.naturalWidth || ready.width, ready.naturalHeight || ready.height);
         var im = new Image();
-        if (!/^data:/.test(src)) im.crossOrigin = 'anonymous';
+        if (!/^(data|blob):/.test(src)) im.crossOrigin = 'anonymous';
         im.onload = function () { use(im, im.naturalWidth || 512, im.naturalHeight || 512); };
         im.onerror = fail;
         im.src = src;
@@ -548,15 +616,46 @@ var Extractor = (function () {
         splitTop(s.backgroundImage, ',').map(function (layer, i) {
           var size = sizes[i % sizes.length], url = /^url\(["']?([\s\S]*?)["']?\)$/.exec(layer);
           if (url) return imageFill(url[1], scaleMode(size));
-          if (/^repeating/.test(layer) || (/px/.test(size) && px(size) < w - 1)) {
-            warn('Repeating background patterns were skipped'); return null;
-          }
+          var cell = size.split(' ').map(px);
+          if (/px/.test(size) && cell[0] < w - 1 && !/^repeating/.test(layer)) return tile(layer, cell[0], cell[1] || cell[0]);
+          if (/^repeating/.test(layer)) { warn('Repeating stripes were skipped'); return null; }
           var g = parseGradient(layer, w, h);
           if (!g) warn('One or more unusual gradients were skipped');
           return g;
         }).reverse().forEach(function (f) { if (f) fills.push(f); });
       }
       return fills;
+    }
+
+    /** A small repeating gradient, such as a dot grid, becomes a tiled image. */
+    function tile(layer, w, h) {
+      var g = parseGradient(layer, w, h), K = 4;
+      if (!g || w < 1 || h < 1 || w * h > 250000) { warn('One or more background patterns were skipped'); return null; }
+      var c = document.createElement('canvas'); c.width = Math.round(w * K); c.height = Math.round(h * K);
+      var x = c.getContext('2d'), img = x.createImageData(c.width, c.height), T = g.gradientTransform, st = g.gradientStops;
+      for (var j = 0, o = 0; j < c.height; j++) for (var i = 0; i < c.width; i++, o += 4) {
+        var nx = (i + 0.5) / c.width, ny = (j + 0.5) / c.height, u = T[0][0] * nx + T[0][1] * ny + T[0][2], v = T[1][0] * nx + T[1][1] * ny + T[1][2];
+        var t = g.type === 'GRADIENT_LINEAR' ? u : g.type === 'GRADIENT_RADIAL' ? 2 * Math.sqrt((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)) : (Math.atan2(v - 0.5, u - 0.5) / (2 * Math.PI) + 1) % 1;
+        var k = 0; while (k < st.length - 1 && t > st[k + 1].position) k++;
+        var a = st[k], b = st[Math.min(k + 1, st.length - 1)], span = b.position - a.position, f = t <= a.position ? 0 : span > 0 ? Math.min(1, (t - a.position) / span) : 1;
+        ['r', 'g', 'b', 'a'].forEach(function (q, n) { img.data[o + n] = 255 * (a.color[q] + (b.color[q] - a.color[q]) * f); });
+      }
+      x.putImageData(img, 0, 0);
+      var fill = imageFill('', 'TILE', c); fill.scalingFactor = 1 / K;
+      return fill;
+    }
+
+    /** CSS fades (mask-image) become a Figma mask layer underneath the content. */
+    function applyMask(node, s) {
+      var m = s.maskImage || s.webkitMaskImage;
+      if (!m || m === 'none' || node.w < 1 || node.h < 1) return;
+      var g = splitTop(m, ',').length === 1 ? parseGradient(m, node.w, node.h) : null;
+      if (!g) { warn('One or more image masks were skipped'); return; }
+      var part = function (name, fills) { var f = blankFrame(name, node); f.type = 'image'; f.fills = fills; f.absolute = true; f.sizeH = f.sizeV = 'FIXED'; f.constraints = { horizontal: 'STRETCH', vertical: 'STRETCH' }; return f; };
+      var add = [part('Fade', [g])]; add[0].mask = true;
+      if (node.fills.length) { add.push(part('Background', node.fills)); node.fills = []; }
+      node.children = add.concat(node.children);
+      node.clip = true;
     }
 
     function radii(s, w, h) {
@@ -584,10 +683,11 @@ var Extractor = (function () {
       var r = radii(s, node.w, node.h);
       if (r.some(Boolean)) node.radius = r;
       var fx = parseShadows(s.boxShadow), blur = /blur\(([\d.]+)px\)/;
-      var m = blur.exec(s.filter || ''); if (m && +m[1]) fx.push({ type: 'LAYER_BLUR', blurType: 'NORMAL', radius: +m[1], visible: true });
+      var m = blur.exec(s.filter || ''); if (m && +m[1]) fx.push({ type: 'LAYER_BLUR', blurType: 'NORMAL', radius: +m[1] * 2, // Figma's blur value is twice the CSS one
+        visible: true });
       var drop = /drop-shadow\((.*)\)/.exec(s.filter || ''); if (drop) fx = fx.concat(parseShadows(drop[1]));
       m = blur.exec(s.backdropFilter || s.webkitBackdropFilter || '');
-      if (m && +m[1]) fx.push({ type: 'BACKGROUND_BLUR', blurType: 'NORMAL', radius: +m[1], visible: true });
+      if (m && +m[1]) fx.push({ type: 'BACKGROUND_BLUR', blurType: 'NORMAL', radius: +m[1] * 2, visible: true });
       if (fx.length) node.effects = fx;
       if (+s.opacity < 1) node.opacity = +s.opacity;
       if (/hidden|clip|auto|scroll/.test(s.overflowX + s.overflowY) && el !== doc.body) node.clip = true;
@@ -649,7 +749,7 @@ var Extractor = (function () {
 
     /** Build one text layer from a run of inline DOM nodes. */
     function textRun(nodes, owner) {
-      var chars = '', segs = [], rects = [], os = cs(owner), pending = false;
+      var chars = '', segs = [], rects = [], texts = [], os = cs(owner), pending = false;
       (function walk(list, parent) {
         list.forEach(function (nd) {
           if (nd.nodeType === 1) {
@@ -667,7 +767,7 @@ var Extractor = (function () {
           if (!t) return;
           var from = chars.length; chars += t;
           segs.push({ start: from, end: chars.length, el: parent });
-          var rg = doc.createRange(); rg.selectNodeContents(nd);
+          var rg = doc.createRange(); rg.selectNodeContents(nd); texts.push(nd);
           rects = rects.concat(Array.prototype.slice.call(rg.getClientRects()));
         });
       })(nodes, owner);
@@ -687,9 +787,30 @@ var Extractor = (function () {
       var h = lh ? lines * lh : u.h;
       var al = os.textAlign;
       return {
-        type: 'text', name: '', x: u.x, y: u.y + u.h / 2 - h / 2, w: u.w, h: h, chars: trimmed, segs: segs, lines: lines,
-        lineHeight: lh, align: /center/.test(al) ? 'CENTER' : /right|end/.test(al) ? 'RIGHT' : al === 'justify' ? 'JUSTIFIED' : 'LEFT', meta: {}
+        type: 'text', name: '', x: u.x, y: u.y + u.h / 2 - h / 2, w: u.w, h: h, ink: u.w, chars: trimmed, segs: segs, lines: lines,
+        lineHeight: lh, align: /center/.test(al) ? 'CENTER' : /right|end/.test(al) ? 'RIGHT' : al === 'justify' ? 'JUSTIFIED' : 'LEFT', meta: {},
+        minW: minContent(owner, os, texts, u.w, lines)
       };
+    }
+
+    /**
+     * A flex or grid item with min-width: auto never gets narrower than its
+     * longest word in the browser. Figma has no such floor, so a Fill text
+     * squeezed by its neighbours wraps letter by letter. Give it the floor.
+     */
+    function minContent(owner, os, texts, inkW, lines) {
+      var par = owner.parentElement, ps = par && cs(par);
+      if (!ps || !/flex|grid/.test(ps.display) || os.minWidth !== 'auto' || !/visible|clip/.test(os.overflowX)) return 0;
+      if (/nowrap|pre$/.test(os.whiteSpace) || os.textWrapMode === 'nowrap') return lines === 1 ? round(inkW) : 0;
+      var widest = 0, rg = doc.createRange();
+      texts.forEach(function (nd) {
+        var re = /\S+/g, m;
+        while ((m = re.exec(nd.data))) {
+          rg.setStart(nd, m.index); rg.setEnd(nd, m.index + m[0].length);
+          widest = Math.max(widest, rg.getBoundingClientRect().width);
+        }
+      });
+      return round(Math.min(widest, inkW));
     }
 
     // --- naming
@@ -771,6 +892,7 @@ var Extractor = (function () {
 
     function place(node, el, s) {
       var m = node.meta;
+      if (el.hasAttribute && el.hasAttribute('data-ll-tap') && node.tap === undefined) node.tap = +el.getAttribute('data-ll-tap');
       m.grow = px(s.flexGrow) > 0;
       m.z = s.zIndex === 'auto' ? 0 : +s.zIndex || 0;
       m.positioned = s.position !== 'static';
@@ -787,6 +909,9 @@ var Extractor = (function () {
           horizontal: !auto('left') && !auto('right') ? 'STRETCH' : auto('left') && !auto('right') ? 'MAX' : 'MIN',
           vertical: !auto('top') && !auto('bottom') ? 'STRETCH' : auto('top') && !auto('bottom') ? 'MAX' : 'MIN'
         };
+        // Pinned to both sides (a full-width bar or sheet): its size comes from the page, not its content.
+        if (node.constraints.horizontal === 'STRETCH') m.fixH = true;
+        if (node.constraints.vertical === 'STRETCH') m.fixV = true;
       }
       if (el.__rot) node.rotation = el.__rot;
       if (el.__motion) {
@@ -797,6 +922,25 @@ var Extractor = (function () {
       }
       if (+s.opacity < 1 && node.opacity === undefined) node.opacity = +s.opacity;
       return node;
+    }
+
+    /** QR codes, heatmaps and pixel art: dozens of plain boxes become one drawing. */
+    function mosaic(el, node) {
+      var kids = Array.prototype.slice.call(el.children);
+      if (kids.length < 40 || /\S/.test(ownText(el))) return null;
+      var boxes = [];
+      for (var i = 0; i < kids.length; i++) {
+        var k = kids[i], c = cs(k), r = k.getBoundingClientRect();
+        if (k.childNodes.length || k.__motion || k.__rot || REPLACED.test(k.tagName.toLowerCase()) || c.backgroundImage !== 'none' || px(c.borderTopWidth) || c.boxShadow !== 'none' || r.width > 40 || r.height > 40) return null;
+        var f = parseColor(c.backgroundColor);
+        if (f && f.a > 0 && c.display !== 'none' && c.visibility === 'visible' && +c.opacity > 0) boxes.push({ r: rectOf(r), c: f, o: f.a * c.opacity, q: radii(c, r.width, r.height)[0] });
+      }
+      if (!boxes.length) return null;
+      var u = union(boxes.map(function (b) { return b.r; }));
+      var svg = '<svg xmlns="' + SVGNS + '" width="' + round(u.w) + '" height="' + round(u.h) + '" viewBox="0 0 ' + round(u.w) + ' ' + round(u.h) + '">' + boxes.map(function (b) {
+        return '<rect x="' + round(b.r.x - u.x) + '" y="' + round(b.r.y - u.y) + '" width="' + round(b.r.w) + '" height="' + round(b.r.h) + '"' + (b.q ? ' rx="' + b.q + '"' : '') + ' fill="' + hex(b.c) + '"' + (b.o < 1 ? ' fill-opacity="' + round(b.o) + '"' : '') + '/>';
+      }).join('') + '</svg>';
+      return { type: 'svg', name: 'Pattern', x: u.x, y: u.y, w: u.w, h: u.h, svg: svg, meta: {} };
     }
 
     function formText(el, s, node) {
@@ -868,6 +1012,9 @@ var Extractor = (function () {
         return place(node, el, s);
       }
 
+      var dots = hidden ? null : mosaic(el, node);
+      if (dots) { node.children = [dots]; arrange(node, pad, [dots], { align: 'center', justify: 'center' }) ; node.meta.keep = true; return place(node, el, s); }
+
       var flex = /flex/.test(s.display), grid = /grid/.test(s.display), flow = [], abs = [];
       collect(el, flow, abs, el, flex || grid, hidden);
 
@@ -921,7 +1068,9 @@ var Extractor = (function () {
         node.children.splice(at, 0, a);
       });
 
+      applyMask(node, s);
       place(node, el, s);
+      if (el === doc.body) node.meta.isBody = true;
       // A plain wrapper around a single same-sized layer adds nothing.
       if (!node.meta.visual && !node.clip && !node.rotation && node.children.length === 1) {
         var c = node.children[0];
@@ -1027,12 +1176,14 @@ var Extractor = (function () {
       pageH = Math.max(doc.documentElement.scrollHeight, body.scrollHeight, 1);
       var contentH = Math.max(body.getBoundingClientRect().bottom + px(cs(body).marginBottom), 0);
       // Short designs shouldn't become a tall empty page.
-      if (contentH > 0 && contentH < vh && pageH <= vh && !doc.querySelector('[data-keep-height]')) pageH = Math.ceil(contentH);
+      // ...unless something pinned to the screen (a sheet, a bar) sits below the content.
+      var pinned = Array.prototype.some.call(body.querySelectorAll('*'), function (e) { var st = cs(e); if (st.position !== 'fixed' || st.display === 'none' || st.visibility !== 'visible') return false; var b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > contentH + 1; });
+      if (contentH > 0 && contentH < vh && pageH <= vh && !pinned && !doc.querySelector('[data-keep-height]')) pageH = Math.ceil(contentH);
       var node = visit(body);
       if (!node) node = blankFrame('Body', { x: 0, y: 0, w: w, h: 1 });
       var root = blankFrame(title, { x: 0, y: 0, w: w, h: pageH });
       var bodyBg = cs(body), bg = backgrounds(hs, w, pageH);
-      if (!bg.length) { bg = backgrounds(bodyBg, w, pageH); if (node.type === 'frame') { node.fills = []; node.meta.visual = !!(node.strokes || node.effects); } }
+      if (!bg.length) { bg = backgrounds(bodyBg, w, pageH); if (node.type === 'frame' && node.meta.isBody) { node.fills = []; node.meta.visual = !!(node.strokes || node.effects); } }
       if (!bg.some(function (f) { return f.type === 'SOLID' && f.opacity === 1; })) bg.unshift(solid({ r: 1, g: 1, b: 1, a: 1 }));
       root.fills = bg; root.clip = true; root.meta.visual = true;
       if (!arrange(root, { t: 0, r: 0, b: 0, l: 0 }, [node], {})) root.children = [node];
@@ -1051,7 +1202,7 @@ var Extractor = (function () {
     function relative(n, ox, oy) {
       var ax = n.x, ay = n.y;
       n.x = round(ax - ox); n.y = round(ay - oy); n.w = round(n.w); n.h = round(n.h);
-      delete n.meta; delete n.spacer;
+      delete n.meta; delete n.spacer; delete n.ink;
       if (n.children) n.children.forEach(function (c) { relative(c, ax, ay); });
     }
 
