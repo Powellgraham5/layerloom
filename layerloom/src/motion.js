@@ -69,7 +69,7 @@ var Motion = (function () {
     if (cycle) end = Math.max(1, Math.ceil(end / cycle - 1e-6)) * cycle;
     if (end > MAX_LENGTH) { end = MAX_LENGTH; if (keep) warn('Long animations were cut at ' + MAX_LENGTH + ' seconds'); }
 
-    var count = 0, raw = [];
+    var pose = findPose(), count = 0, raw = [];
     if (keep && end > 0) groups.forEach(function (g, el) {
       for (var slot in g) {
         var rows = {};
@@ -88,9 +88,46 @@ var Motion = (function () {
 
     // ---------- helpers ----------
 
+    /** Pause an endless animation at a moment, skipping ahead past its delay. */
+    function hold(a, t, at) {
+      var ms = at * 1000;
+      while (ms < t.delay) ms += t.duration;
+      a.pause(); a.currentTime = ms;
+    }
+
+    /**
+     * Endless animations have no finished state, and what the CSS says without
+     * them can be a frame nobody ever sees (a full-strength flash, say). Pick the
+     * moment in the loop that shows the design best, preferring the start.
+     */
+    function findPose() {
+      var loops = [];
+      groups.forEach(function (g, el) { for (var slot in g) { var inf = g[slot].filter(function (i) { return i.n === Infinity; }); if (inf.length) loops.push({ el: el, slot: slot, infos: inf }); } });
+      if (!loops.length) return 0;
+      var len = loops.reduce(function (m, l) { return l.infos.reduce(function (n, i) { return Math.max(n, i.dur * (/alternate/.test(i.dir) ? 2 : 1)); }, m); }, 0), best = 0, top = -Infinity;
+      len = Math.min(len, MAX_LENGTH);
+      // Where each layer sits without its animation: staying close keeps layouts tidy.
+      loops.forEach(function (l) { l.infos.forEach(function (i) { i.anim.cancel(); }); l.home = state(l.el, l.slot); });
+      for (var q = 0; q < 24; q++) {
+        var at = len * q / 24, score = 0;
+        loops.forEach(function (l) {
+          l.infos.forEach(function (i) { hold(i.anim, { delay: i.delay * 1000, duration: i.dur * 1000 }, at); });
+          var s = state(l.el, l.slot), filled = l.el.childNodes.length > 0 && !l.slot;
+          if (Math.abs(s.x - l.home.x) > 1 || Math.abs(s.y - l.home.y) > 1 || Math.abs(s.r - l.home.r) > 1) score -= 0.06;
+          // Content should be showing; bare decoration is better gone than half there.
+          score += filled ? s.o - Math.min(1, Math.abs(s.sx - 1) * 2) * 0.5 : s.o > 0.95 ? 0.5 : s.o < 0.05 ? 0.4 : 0.2;
+        });
+        if (score > top + 0.02) { top = score; best = at; }
+      }
+      return best;
+    }
+
     function rest(anims) {
       anims.forEach(function (a) {
-        try { var t = a.effect && a.effect.getComputedTiming(); if (t && t.iterations === Infinity) a.cancel(); else a.finish(); } catch (e) { try { a.cancel(); } catch (e2) { /* gone */ } }
+        try {
+          var t = a.effect && a.effect.getComputedTiming();
+          if (t && t.iterations === Infinity) { if (pose === undefined || !(t.duration > 0)) a.cancel(); else hold(a, t, pose); } else a.finish();
+        } catch (e) { try { a.cancel(); } catch (e2) { /* gone */ } }
       });
     }
 
